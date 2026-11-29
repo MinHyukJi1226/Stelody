@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Form, Link, useLocation } from 'react-router'
 import { MenuIcon } from '@/app/layout/menu-icon'
 import { accountPath } from '@/features/account/api'
-import { AdminLink } from '@/features/admin/admin-link'
 import { AccountControl } from '@/features/auth/account-control'
 import { rememberLoginReturn } from '@/features/auth/return-path'
 import { sessionOptions } from '@/features/auth/session'
@@ -135,7 +134,6 @@ export function SiteHeader({
                     내 보관함
                   </Link>
                 </Button>
-                <AdminLink onNavigate={close} />
               </>
             )}
             <Button onClick={toggleTheme}>{themeLabel}</Button>
