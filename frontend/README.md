@@ -217,4 +217,4 @@ npm run test:e2e
 
 CI는 기존 Backend CI에서 재사용 Frontend CI를 호출합니다. 최종 `required-checks`와 main 이미지 게시가 프론트 검증 성공도 요구합니다. 배포 방식과 프론트 배포 산출물 연결은 아직 변경하지 않았습니다.
 
-실제 Google 계정 인증 성공·세션 유지는 `http://localhost:5173` 개발 환경에서 확인합니다. YouTube·관리자 계정 연동은 해당 기능에서 검증합니다.
+실제 Google 계정 인증 성공·세션 유지는 `http://localhost:5173` 개발 환경에서 확인합니다. YouTube 연결은 해당 기능에서 검증합니다. 관리자 기능은 별도 비공개 저장소 `Stelody-Admin`의 로컬 앱으로 분리했으며, 공개 앱에서는 관리자 메뉴와 `/admin` 경로를 제공하지 않습니다.
