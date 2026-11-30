@@ -42,8 +42,12 @@ public final class StatisticsDtos {
       LocalDate startDate,
       LocalDate endDate,
       @Schema(nullable = true) Instant collectionStartedAt,
-      @Schema(nullable = true) Long latestViewCount,
-      @Schema(nullable = true) Instant latestObservedAt,
+      @Schema(
+              nullable = true,
+              description = "정각·추가 수집 중 최신 실제 대표 영상 관측값. 목록 정렬 기준과 독립적이며 감소도 반영합니다.")
+          Long latestViewCount,
+      @Schema(nullable = true, description = "latestViewCount와 동일한 실제 관측 시각입니다.")
+          Instant latestObservedAt,
       @Schema(nullable = true) UUID publicationId,
       @Schema(nullable = true) Instant publishedAt,
       List<Point> points) {}

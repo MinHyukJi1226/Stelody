@@ -1,5 +1,6 @@
 package com.stelody.milestone;
 
+import com.stelody.catalog.repository.LatestVideoViews;
 import com.stelody.catalog.repository.PublicCatalogSql;
 import com.stelody.song.dto.SongDtos;
 import com.stelody.song.repository.SongRepository;
@@ -18,15 +19,18 @@ public class MilestoneService {
   private final SongRepository songs;
   private final Clock clock;
   private final boolean enabled;
+  private final LatestVideoViews latest;
 
   public MilestoneService(
       JdbcClient jdbc,
       SongRepository songs,
       Clock clock,
+      LatestVideoViews latest,
       @Value("${stelody.milestones.enabled:false}") boolean enabled) {
     this.jdbc = jdbc;
     this.songs = songs;
     this.clock = clock;
+    this.latest = latest;
     this.enabled = enabled;
   }
 
@@ -99,7 +103,18 @@ public class MilestoneService {
     if (!selected.isEmpty())
       songs
           .cards(songs.findAll(List.copyOf(selected), songs.publication()))
-          .forEach(c -> cards.put(c.id(), c));
+          .forEach(
+              c ->
+                  cards.put(
+                      c.id(),
+                      latest.card(
+                          c,
+                          entries.stream()
+                              .filter(e -> e.song().equals(c.id()))
+                              .findFirst()
+                              .orElseThrow()
+                              .video(),
+                          now)));
     var approaching =
         entries.stream()
             .filter(

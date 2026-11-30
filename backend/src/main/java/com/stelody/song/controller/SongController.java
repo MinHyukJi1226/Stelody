@@ -47,7 +47,7 @@ public class SongController {
   @Operation(
       summary = "공개 곡 상세",
       description =
-          "relatedSongs는 같은 원곡의 다른 멤버 커버만 반환합니다. 조건 적용 후 최신순 최대 6개이며 페이지 조회는 지원하지 않습니다. 원곡 정보나 일치하는 커버가 없으면 빈 배열입니다. 상세 조건은 relatedSongs 명세를 참고합니다.")
+          "song.viewCount·viewsObservedAt은 현재 대표 영상의 정각·추가 수집 중 최신 실제 관측값을 함께 반환합니다. 최대 30일 보관 범위에서 미래·이용 불가 추가 관측은 제외하고 조회수 감소도 반영합니다. 목록·relatedSongs·조회수 정렬·커서는 정각 공개 집계 기준입니다. relatedSongs는 같은 원곡의 다른 멤버 커버만 반환합니다. 조건 적용 후 최신순 최대 6개이며 페이지 조회는 지원하지 않습니다. 원곡 정보나 일치하는 커버가 없으면 빈 배열입니다. 상세 조건은 relatedSongs 명세를 참고합니다.")
   public SongDtos.Detail detail(@PathVariable UUID id) {
     return songs.detail(id);
   }

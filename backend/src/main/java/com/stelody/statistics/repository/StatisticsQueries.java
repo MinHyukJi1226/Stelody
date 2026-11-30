@@ -60,9 +60,14 @@ public class StatisticsQueries {
   public List<Point> daily(UUID video, LocalDate oldest, Instant now) {
     return jdbc.sql(
             """
-        SELECT day,view_count,observed_at,source FROM app.daily_video_view
-        WHERE video_id=:id AND day>=:oldest AND observed_at>=:retentionStart AND observed_at<=:now
-        ORDER BY day
+        SELECT DISTINCT ON (day) day,view_count,observed_at,source FROM (
+          SELECT day,view_count,observed_at,source,0 AS priority FROM app.daily_video_view WHERE video_id=:id
+          UNION ALL
+          SELECT (observed_at AT TIME ZONE 'Asia/Seoul')::date,view_count,observed_at,
+            'YOUTUBE_DATA_API_V3',1 FROM app.view_milestone_state WHERE video_id=:id AND available
+        ) observations
+        WHERE day>=:oldest AND observed_at>=:retentionStart AND observed_at<=:now
+        ORDER BY day,observed_at DESC,priority ASC
         """)
         .param("id", video)
         .param("oldest", oldest)

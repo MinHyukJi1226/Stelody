@@ -16,7 +16,14 @@ class ViewStatisticsServiceTest {
   void rankingNeedsBothOperationalEnableAndPolicyConfirmation(boolean enabled, boolean allowed) {
     var songs = mock(SongRepository.class);
     var queries = mock(StatisticsQueries.class);
-    var service = new ViewStatisticsService(songs, queries, Clock.systemUTC(), enabled, allowed);
+    var service =
+        new ViewStatisticsService(
+            songs,
+            queries,
+            Clock.systemUTC(),
+            mock(com.stelody.catalog.repository.LatestVideoViews.class),
+            enabled,
+            allowed);
     var response = service.trending(20);
     assertThat(response.status()).isEqualTo("DISABLED");
     assertThat(response.items()).isEmpty();

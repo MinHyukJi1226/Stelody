@@ -17,7 +17,10 @@ public class ViewStatisticsController {
   }
 
   @GetMapping("/api/v1/songs/{id}/views")
-  @Operation(summary = "대표 영상의 일별 조회수 추이")
+  @Operation(
+      summary = "대표 영상의 일별 조회수 추이",
+      description =
+          "latestViewCount·latestObservedAt은 정각·추가 수집 중 최신 실제 관측입니다. points는 Asia/Seoul 날짜별 마지막 실제 관측이며 추가 확인도 포함하고 감소·누락 null을 보존합니다. publicationId·publishedAt은 정각 공개 집계의 식별자·시각이므로 latestObservedAt과 다를 수 있습니다. 과거 누락값을 보간하지 않으며 목록 정렬·커서는 정각 집계 기준을 유지합니다.")
   public ResponseEntity<Views> views(
       @PathVariable UUID id, @RequestParam(defaultValue = "7") int days) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.views(id, days));
