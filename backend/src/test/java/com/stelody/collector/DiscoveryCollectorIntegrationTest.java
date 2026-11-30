@@ -213,6 +213,146 @@ class DiscoveryCollectorIntegrationTest {
   }
 
   @Test
+  void multiMemberFunctionRejectsBadVersionsAndDuplicateIdsAndCannotBeCalledByRuntime() {
+    enableAuto();
+    writer.execute(
+        "INSERT INTO app.member(id,name,search_name,activity_status) VALUES('00000000-0000-0000-0000-000000000011','유즈하 리코','유즈하 리코','ACTIVE')");
+    page(null, null, 1);
+    clearCovers("ERROR / 아오쿠모 린 & 유즈하 리코 cover", "none", "PT3M55S", "2026-09-01T00:00:00Z", 1);
+    autoRun(NOW, false, true, false);
+    var token = UUID.randomUUID();
+    writer.update("UPDATE app.collection_control SET owner_token=?", token);
+    String call =
+        "SELECT app.publish_member_cover(id,source_observed_at,CAST(? AS jsonb),'ERROR','error',true,?,false) FROM app.review_item";
+    String valid =
+        "[{\"id\":\"00000000-0000-0000-0000-000000000010\",\"version\":0},{\"id\":\"00000000-0000-0000-0000-000000000011\",\"version\":0}]";
+    for (String invalid :
+        List.of(
+            valid.replace("\"version\":0", "\"version\":999"),
+            valid.replace("000000000011", "000000000010"))) {
+      writer.execute("UPDATE app.review_item SET decision_reason='EXPLICIT_MEMBER_COVER_CREDIT'");
+      assertThat(collector.queryForObject(call, UUID.class, invalid, token)).isNull();
+      assertThat(count("song_entry")).isZero();
+      assertThat(count("song_member")).isZero();
+    }
+    assertThatThrownBy(
+            () ->
+                runtimeJdbc
+                    .sql(
+                        "SELECT app.publish_member_cover(NULL,now(),'[]'::jsonb,'x','x',true,NULL,false)")
+                    .query(UUID.class)
+                    .single())
+        .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    writer.execute("UPDATE app.review_item SET decision_reason='EXPLICIT_MEMBER_COVER_CREDIT'");
+    assertThat(collector.queryForObject(call, UUID.class, valid, token)).isNotNull();
+    assertThat(collector.queryForObject(call, UUID.class, valid, token)).isNull();
+    assertThat(count("song_entry")).isEqualTo(1);
+    assertThat(count("song_member")).isEqualTo(2);
+  }
+
+  @Test
+  void missingUploadsPlaylistDoesNotBlockLaterChannelsOrHideFailure() {
+    enableAuto();
+    String bad = "UC" + "b".repeat(22), badUploads = "UU" + "b".repeat(22);
+    writer.update(
+        "INSERT INTO app.channel(id,youtube_id,name,channel_type,collection_enabled) VALUES(?,?,'unavailable Topic','GROUP',true)",
+        new UUID(0, 0),
+        bad);
+    server.stubFor(
+        get(urlPathEqualTo("/channels"))
+            .withQueryParam("id", equalTo(bad))
+            .willReturn(
+                okJson(
+                    mapper.writeValueAsString(
+                        Map.of(
+                            "kind",
+                            "youtube#channelListResponse",
+                            "items",
+                            List.of(
+                                Map.of(
+                                    "id",
+                                    bad,
+                                    "contentDetails",
+                                    Map.of(
+                                        "relatedPlaylists", Map.of("uploads", badUploads)))))))));
+    page(null, null, 1);
+    server.stubFor(
+        get(urlPathEqualTo("/playlistItems"))
+            .atPriority(1)
+            .withQueryParam("playlistId", equalTo(badUploads))
+            .willReturn(aResponse().withStatus(404)));
+    clearCovers("ERROR [niki] / 아오쿠모 린 Cover", "none", "PT3M55S", "2026-09-01T00:00:00Z", 1);
+    var result = autoRun(NOW, true, true, false);
+    assertThat(result.status()).isEqualTo("FAILED");
+    assertThat(result.code()).isEqualTo("API_HTTP_404");
+    assertThat(count("song_entry")).isEqualTo(1);
+    assertThat(writer.queryForObject("SELECT title FROM app.song_entry", String.class))
+        .isEqualTo("ERROR [niki]");
+    assertThat(writer.queryForObject("SELECT review_status FROM app.review_item", String.class))
+        .isEqualTo("REGISTERED");
+    assertThat(
+            writer.queryForObject(
+                "SELECT last_scanned_at FROM app.discovery_channel_state WHERE channel_id=?",
+                java.sql.Timestamp.class,
+                CHANNEL))
+        .isNotNull();
+    assertThat(
+            writer.queryForObject(
+                "SELECT last_scanned_at FROM app.discovery_channel_state WHERE channel_id=?",
+                java.sql.Timestamp.class,
+                new UUID(0, 0)))
+        .isNull();
+  }
+
+  @Test
+  void knownMembersAreRegisteredTogetherForUploadsAndCompletedPremieres() {
+    enableAuto();
+    writer.execute(
+        "INSERT INTO app.member(id,name,search_name,activity_status) VALUES('00000000-0000-0000-0000-000000000011','유즈하 리코','유즈하 리코','ACTIVE')");
+    writer.execute(
+        "INSERT INTO app.member_alias VALUES('00000000-0000-0000-0000-000000000011','Yuzuha Riko','yuzuha riko')");
+    String title = "ERROR [niki] / 아오쿠모 린 Aokumo Rin & 유즈하 리코 Yuzuha Riko cover";
+    page(null, null, 1);
+    clearCovers(title, "none", "PT3M55S", "2026-09-01T00:00:00Z", 1);
+    assertThat(autoRun(NOW, true, true, false).status()).isEqualTo("SUCCEEDED");
+    observePremiere(2, title, NOW, false, false);
+    observePremiere(2, title, NOW.plusSeconds(420), true, true);
+    assertThat(count("song_entry")).isEqualTo(2);
+    assertThat(count("song_member")).isEqualTo(4);
+    assertThat(writer.queryForList("SELECT visibility FROM app.song_entry", String.class))
+        .containsOnly("PUBLISHED");
+    assertThat(writer.queryForList("SELECT title FROM app.song_entry", String.class))
+        .containsOnly("ERROR [niki]");
+    assertThat(writer.queryForList("SELECT reason FROM app.cover_auto_registration", String.class))
+        .containsOnly("EXPLICIT_MEMBER_COVER_CREDIT");
+    assertThat(writer.queryForList("SELECT confirmed FROM app.song_member", Boolean.class))
+        .containsOnly(true);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Song / 아오쿠모 린 & External Artist cover [4K]",
+        "Song cover - 아오쿠모 린 & External Artist"
+      })
+  void unresolvedJointCreditsRemainReviewForUploadsAndCompletedPremieres(String title) {
+    enableAuto();
+    page(null, null, 1);
+    clearCovers(title, "none", "PT3M55S", "2026-09-01T00:00:00Z", 1);
+    assertThat(autoRun(NOW, true, true, false).status()).isEqualTo("SUCCEEDED");
+    observePremiere(2, title, NOW, false, false);
+    observePremiere(2, title, NOW.plusSeconds(420), true, true);
+    assertThat(count("review_item")).isEqualTo(2);
+    assertThat(writer.queryForList("SELECT review_status FROM app.review_item", String.class))
+        .containsOnly("PENDING");
+    assertThat(writer.queryForList("SELECT decision_reason FROM app.review_item", String.class))
+        .containsExactlyInAnyOrder("PARTICIPANTS_UNCONFIRMED", "COVER_REQUIRES_PARTICIPANT_REVIEW");
+    assertThat(count("song_entry")).isZero();
+    assertThat(count("cover_auto_registration")).isZero();
+    assertThat(count("premiere_auto_registration")).isZero();
+  }
+
+  @Test
   void scheduledMidnightScanDoesNotSkipChannelsScannedLessThanTwoHoursAgo() {
     var midnight = Instant.parse("2026-10-01T15:00:00Z");
     page(null, null, 1);
@@ -702,7 +842,7 @@ class DiscoveryCollectorIntegrationTest {
     assertThat(
             writer.queryForList(
                 "SELECT rule_version FROM app.cover_auto_registration", String.class))
-        .containsOnly("title-v2:0/solo-credit-v1");
+        .containsOnly("title-v2:0/member-names-v2");
     assertThat(writer.queryForList("SELECT embeddable FROM app.video", Boolean.class))
         .containsOnly(false);
     assertThat(count("work_artist")).isZero();

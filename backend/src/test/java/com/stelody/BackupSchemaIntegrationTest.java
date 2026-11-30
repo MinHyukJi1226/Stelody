@@ -28,7 +28,12 @@ class BackupSchemaIntegrationTest {
               MountableFile.forHostPath(Path.of("../infra/backup").toAbsolutePath().normalize()),
               "/opt/stelody-backup")
           .withCopyFileToContainer(
-              MountableFile.forHostPath(Path.of("tools").toAbsolutePath()), "/opt/rebaseline");
+              MountableFile.forHostPath(Path.of("tools").toAbsolutePath()), "/opt/rebaseline")
+          .withCopyFileToContainer(
+              MountableFile.forHostPath(
+                  Path.of("src/main/resources/db/migration/V1__initial_schema.sql")
+                      .toAbsolutePath()),
+              "/opt/src/main/resources/db/migration/V1__initial_schema.sql");
 
   @BeforeAll
   static void installPython() throws Exception {
@@ -50,7 +55,7 @@ class BackupSchemaIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, 1, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35})
+  @ValueSource(ints = {0, 1, 2, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35})
   void realBackupAndIsolatedRestorePreserveProfilesAndPrivateListsAndReplayWithdrawals(int schema)
       throws Exception {
     int version = schema < 19 ? 35 : schema;
@@ -76,10 +81,12 @@ class BackupSchemaIntegrationTest {
             .defaultSchema("app")
             .placeholders(Map.of("runtimeRole", "stelody_app"));
     if (schema == 1) cfg.locations("classpath:db/migration").load().migrate();
+    else if (schema == 2) cfg.locations(OriginalInitialSchema.location()).load().migrate();
     else cfg.target("19").load().migrate();
     owner.execute(
         "INSERT INTO app.member(id,name,search_name,generation,activity_status,profile_image_url,birthday_month,birthday_day) VALUES('87a9538a-dade-571b-b249-ce12099fd04b','시라유키 히나','시라유키 히나',2,'ACTIVE','https://example.invalid/hina.png',1,5)");
-    if (version > 19 && schema != 1) cfg.target(String.valueOf(version)).load().migrate();
+    if (version > 19 && schema != 1 && schema != 2)
+      cfg.target(String.valueOf(version)).load().migrate();
     if (schema == 0) {
       var transitioned =
           postgres.execInContainer(
@@ -254,6 +261,28 @@ class BackupSchemaIntegrationTest {
     assertThat(result.path("withdrawalsReconciled").asInt()).isEqualTo(1);
     assertThat(result.path("readyForPublicTraffic").asBoolean()).isFalse();
     if (squashed) {
+      var aligned =
+          postgres.execInContainer(
+              "env",
+              "PGHOST=127.0.0.1",
+              "PGDATABASE=" + target,
+              "PGUSER=stelody_migrator",
+              "PGPASSWORD=test-migrator",
+              "python3",
+              "/opt/rebaseline/refresh_initial_schema.py",
+              "--database=" + target,
+              "--runtime-role=stelody_app",
+              "--apply",
+              "--services-stopped",
+              "--backup-reference=isolated-restored-backup",
+              "--history-backup=/tmp/" + target + "-initial-history.json");
+      assertThat(aligned.getExitCode()).as(aligned.getStdout() + aligned.getStderr()).isZero();
+      assertThat(
+              jdbc(target, "stelody_migrator", "test-migrator")
+                  .queryForObject(
+                      "SELECT has_function_privilege('stelody_collector','app.publish_member_cover(uuid,timestamptz,jsonb,text,text,boolean,uuid,boolean)','EXECUTE')",
+                      Boolean.class))
+          .isTrue();
       var restoredFlyway =
           Flyway.configure()
               .dataSource(

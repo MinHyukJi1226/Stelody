@@ -75,6 +75,7 @@ public final class DiscoveryRepository {
           AND has_table_privilege(current_user,'app.member_alias','SELECT')
           AND has_function_privilege(current_user,'app.publish_discovered_cover(uuid,timestamptz,uuid,bigint,text,boolean,text,uuid)','EXECUTE')
           AND has_function_privilege(current_user,'app.publish_collected_song(uuid,timestamptz,uuid,bigint,text,text,boolean,text,uuid,boolean)','EXECUTE')
+          AND has_function_privilege(current_user,'app.publish_member_cover(uuid,timestamptz,jsonb,text,text,boolean,uuid,boolean)','EXECUTE')
         """)
             .query(Boolean.class)
             .single();
@@ -340,31 +341,40 @@ public final class DiscoveryRepository {
       changed += updated;
       if (updated == 1 && eligibility != null && eligibility.eligible()) {
         var member = eligibility.member();
+        boolean cover = "COVER".equals(decision.suggestedType());
+        var allNames =
+            eligibility.participants().stream().flatMap(m -> m.names().stream()).toList();
         String title =
             CollectedSongTitle.display(
-                video.title(), member, "COVER".equals(decision.suggestedType()));
-        jdbc.sql(
-                """
-            SELECT app.publish_collected_song(id,:now,:member,:version,:displayTitle,:searchTitle,:embed,:rule,:token,:premiere)
-            FROM app.review_item WHERE youtube_id=:youtube AND channel_id=:channel
-            """)
-            .param("now", ts(now))
-            .param("member", member.id())
-            .param("version", member.version())
-            .param("displayTitle", title)
-            .param("searchTitle", SearchText.normalize(title))
-            .param("premiere", completedPremiere)
-            .param("embed", video.embeddable())
-            .param(
-                "rule",
-                completedPremiere
-                    ? PremierePublicationRules.VERSION
-                    : CoverPublicationRules.VERSION)
-            .param("token", token)
-            .param("youtube", video.youtubeId())
-            .param("channel", channel.id())
-            .query((rs, n) -> rs.getObject(1, UUID.class))
-            .list();
+                video.title(),
+                new CoverPublicationRules.Member(member.id(), member.version(), allNames),
+                cover);
+        String statement =
+            cover
+                ? "SELECT app.publish_member_cover(id,:now,CAST(:participants AS jsonb),:displayTitle,:searchTitle,:embed,:token,:premiere) FROM app.review_item WHERE youtube_id=:youtube AND channel_id=:channel"
+                : "SELECT app.publish_collected_song(id,:now,:member,:version,:displayTitle,:searchTitle,:embed,:rule,:token,:premiere) FROM app.review_item WHERE youtube_id=:youtube AND channel_id=:channel";
+        var parameters = new java.util.HashMap<String, Object>();
+        parameters.put("now", ts(now));
+        parameters.put("member", member.id());
+        parameters.put("version", member.version());
+        parameters.put("displayTitle", title);
+        parameters.put("searchTitle", SearchText.normalize(title));
+        parameters.put("embed", video.embeddable());
+        parameters.put("token", token);
+        parameters.put("premiere", completedPremiere);
+        parameters.put(
+            "rule",
+            completedPremiere ? PremierePublicationRules.VERSION : CoverPublicationRules.VERSION);
+        parameters.put("youtube", video.youtubeId());
+        parameters.put("channel", channel.id());
+        parameters.put(
+            "participants",
+            new tools.jackson.databind.ObjectMapper()
+                .writeValueAsString(
+                    eligibility.participants().stream()
+                        .map(m -> Map.of("id", m.id(), "version", m.version()))
+                        .toList()));
+        jdbc.sql(statement).params(parameters).query((rs, n) -> rs.getObject(1, UUID.class)).list();
       }
     }
     return changed;

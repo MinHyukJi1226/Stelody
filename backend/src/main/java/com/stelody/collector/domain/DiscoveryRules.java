@@ -2,7 +2,7 @@ package com.stelody.collector.domain;
 
 import com.stelody.catalog.domain.SearchText;
 
-/** Content suggestions; CoverPublicationRules independently verifies solo credits. */
+/** Content suggestions; CoverPublicationRules independently verifies member identities. */
 public final class DiscoveryRules {
   public static final String VERSION = "title-v1";
   private final RuleConfiguration configuration;

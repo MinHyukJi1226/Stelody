@@ -57,6 +57,7 @@ public final class ReviewRegistrationRules {
     if ("COVER".equals(type)) {
       var credit = credits.participants(source.title(), members);
       if (credit.eligible()
+          && credit.participants().size() == 1
           && (!"MEMBER".equals(channel.channelType())
               || credit.member().id().equals(channel.memberId()))) {
         memberIds = List.of(credit.member().id());
