@@ -1,5 +1,6 @@
 package com.stelody.statistics.service;
 
+import com.stelody.catalog.repository.LatestVideoViews;
 import com.stelody.catalog.web.CatalogException;
 import com.stelody.song.repository.SongRepository;
 import com.stelody.statistics.dto.StatisticsDtos.*;
@@ -21,17 +22,20 @@ public class ViewStatisticsService {
   private final SongRepository songs;
   private final StatisticsQueries queries;
   private final Clock clock;
+  private final LatestVideoViews latest;
   private final boolean trendingEnabled, policyAllowed;
 
   public ViewStatisticsService(
       SongRepository songs,
       StatisticsQueries queries,
       Clock clock,
+      LatestVideoViews latest,
       @Value("${stelody.statistics.trending-enabled:false}") boolean trendingEnabled,
       @Value("${stelody.statistics.trending-policy-allowed:false}") boolean policyAllowed) {
     this.songs = songs;
     this.queries = queries;
     this.clock = clock;
+    this.latest = latest;
     this.trendingEnabled = trendingEnabled;
     this.policyAllowed = policyAllowed;
   }
@@ -49,10 +53,11 @@ public class ViewStatisticsService {
     var series = new ArrayList<Point>();
     for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1))
       series.add(byDate.getOrDefault(day, new Point(day, null, null, null)));
+    var value = latest.resolve(song.videoId(), song.viewCount(), song.observedAt(), now);
     boolean fresh =
-        song.observedAt() != null
-            && !song.observedAt().isAfter(now)
-            && !song.observedAt().isBefore(now.minusSeconds(30L * 86400));
+        value.at() != null
+            && !value.at().isAfter(now)
+            && !value.at().isBefore(now.minusSeconds(30L * 86400));
     return new Views(
         id,
         song.videoId(),
@@ -62,8 +67,8 @@ public class ViewStatisticsService {
         start,
         end,
         queries.collectionStartedAt(song.videoId()),
-        fresh ? song.viewCount() : null,
-        fresh ? song.observedAt() : null,
+        fresh ? value.count() : null,
+        fresh ? value.at() : null,
         publication.id(),
         publication.referenceAt(),
         List.copyOf(series));

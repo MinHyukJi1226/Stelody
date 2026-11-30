@@ -52,6 +52,17 @@ class OpenApiIntegrationTest {
   }
 
   @Test
+  void latestDetailViewsDocumentAdaptiveObservationsAndStablePublication() throws Exception {
+    var api = contract();
+    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}/get/description").asText())
+        .contains("추가 수집", "커서");
+    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}~1views/get/description").asText())
+        .contains("Asia/Seoul", "publicationId", "null");
+    assertThat(api.at("/paths/~1api~1v1~1songs~1milestones/get/description").asText())
+        .contains("최신 실제 관측값");
+  }
+
+  @Test
   void memberSlugContractIsPublicAndKeepsUuidSongLookup() throws Exception {
     var api = contract();
     var operation = api.at("/paths/~1api~1v1~1members~1by-slug~1{slug}/get");

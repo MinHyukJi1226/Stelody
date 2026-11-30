@@ -1,11 +1,13 @@
 package com.stelody.song.service;
 
+import com.stelody.catalog.repository.LatestVideoViews;
 import com.stelody.catalog.web.CatalogException;
 import com.stelody.song.domain.SongCursor;
 import com.stelody.song.domain.SongQuery;
 import com.stelody.song.domain.SongRecommendations;
 import com.stelody.song.dto.SongDtos;
 import com.stelody.song.repository.SongRepository;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
@@ -19,10 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class SongService {
   private final SongRepository songs;
   private final SongCursor cursors;
+  private final LatestVideoViews latest;
+  private final Clock clock;
 
-  public SongService(SongRepository songs, SongCursor cursors) {
+  public SongService(
+      SongRepository songs, SongCursor cursors, LatestVideoViews latest, Clock clock) {
     this.songs = songs;
     this.cursors = cursors;
+    this.latest = latest;
+    this.clock = clock;
   }
 
   public SongDtos.Page list(SongQuery query, String cursor) {
@@ -51,7 +58,7 @@ public class SongService {
     var publication = songs.publication();
     var row = songs.find(id, publication).orElseThrow(CatalogException::missing);
     return new SongDtos.Detail(
-        songs.cards(List.of(row)).getFirst(),
+        latest.card(songs.cards(List.of(row)).getFirst(), row.videoId(), clock.instant()),
         new SongDtos.Video(
             row.videoId(),
             row.youtubeId(),

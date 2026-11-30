@@ -143,6 +143,17 @@ public final class MilestoneRepository {
               .param("next", ts(o.at().plus(interval)))
               .param("flat", flat)
               .update();
+          jdbc.sql(
+                  """
+            INSERT INTO app.daily_video_view(video_id,day,view_count,observed_at)
+            VALUES(:id,(CAST(:at AS timestamptz) AT TIME ZONE 'Asia/Seoul')::date,:views,:at)
+            ON CONFLICT(video_id,day) DO UPDATE SET view_count=EXCLUDED.view_count,observed_at=EXCLUDED.observed_at
+            WHERE app.daily_video_view.observed_at<EXCLUDED.observed_at
+            """)
+              .param("id", o.videoId())
+              .param("at", ts(o.at()))
+              .param("views", o.views())
+              .update();
         });
   }
 
