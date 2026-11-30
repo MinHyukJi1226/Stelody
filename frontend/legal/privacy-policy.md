@@ -1,6 +1,6 @@
 # Stelody 개인정보처리방침
 
-Stelody는 스텔라이브의 곡과 참여 멤버 정보를 찾아보고, 좋아하는 곡을 저장할 수 있는 비공식 팬 사이트입니다. 이 방침은 `stelody.vercel.app`에서 제공하는 Stelody 서비스가 어떤 개인정보를 어떻게 처리하고 이용자가 그 정보에 대해 어떤 권리를 행사할 수 있는지 설명합니다.
+Stelody는 스텔라이브의 곡과 참여 멤버 정보를 찾아보고, 좋아하는 곡을 저장할 수 있는 비공식 팬 사이트입니다. 이 방침은 `stelody.fans`에서 제공하는 Stelody 서비스가 어떤 개인정보를 어떻게 처리하고 이용자가 그 정보에 대해 어떤 권리를 행사할 수 있는지 설명합니다.
 
 ## 1. 처리하는 정보와 목적
 
@@ -47,7 +47,7 @@ Vercel의 Runtime Logs 보관 한도는 해당 로그에 적용됩니다. CDN �
 
 ## 3. 외부 서비스 이용과 국외 이전
 
-Stelody는 Vercel에서 웹 화면을 제공하고, `stelody.vercel.app/api`로 들어오는 요청을 Render 백엔드로 전달합니다. Google 로그인과 YouTube API Services를 사용합니다.
+Stelody는 Vercel에서 웹 화면을 제공하고, `stelody.fans/api`로 들어오는 요청을 Render 백엔드로 전달합니다. Google 로그인과 YouTube API Services를 사용합니다.
 
 ### 서비스 운영을 위해 이용하는 업체
 
