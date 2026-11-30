@@ -180,3 +180,68 @@ test('방향을 바꿔도 한 화면씩 이동하고 양쪽 끝에서만 이동 
   await at(step)
   await expect(section.locator('article')).toHaveCount(songs.length)
 })
+
+test('한 곡만 직접 스크롤해도 양쪽 화살표로 실제 끝까지 이동할 수 있다', async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const size = isMobile ? 2 : 6
+  const songs = Array.from({ length: size * 2 }, (_, i) => makeSong(i + 1))
+  await page.route(`**/api/v1/members/${member.id}`, (route) =>
+    route.fulfill({ json: memberDetail }),
+  )
+  await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) =>
+    route.fulfill({
+      json: { ...emptyPage, items: songs, totalCount: songs.length },
+    }),
+  )
+  await page.goto(`/members/${member.id}`)
+  const section = page.getByRole('region', {
+    name: '전체 곡 목록',
+    exact: true,
+  })
+  const scroll = section.getByRole('group', {
+    name: '전체 가로 스크롤',
+    exact: true,
+  })
+  await expect(section.getByRole('article')).toHaveCount(size)
+  const oneCard = await scroll.evaluate(
+    (el, count) =>
+      (el.clientWidth + Number((el as HTMLElement).dataset.gap ?? 0)) / count,
+    size,
+  )
+  await scroll.hover()
+  await page.mouse.wheel(oneCard, 0)
+  await expect
+    .poll(() =>
+      scroll.evaluate(
+        (el, target) => Math.abs(el.scrollLeft - target),
+        oneCard,
+      ),
+    )
+    .toBeLessThan(1)
+  const next = section.getByRole('button', {
+    name: '전체 다음 곡 보기',
+    exact: true,
+  })
+  const previous = section.getByRole('button', {
+    name: '전체 이전 곡 보기',
+    exact: true,
+  })
+  await expect(next).toBeVisible()
+  await expect(previous).toBeVisible()
+  await next.click()
+  await expect
+    .poll(() =>
+      scroll.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft),
+    )
+    .toBeLessThan(1)
+  await expect(next).toHaveCount(0)
+  await previous.click()
+  await expect
+    .poll(() => scroll.evaluate((el) => el.scrollLeft))
+    .toBeLessThan(1)
+  await expect(previous).toHaveCount(0)
+  await expect(next).toBeVisible()
+})

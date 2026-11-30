@@ -74,6 +74,8 @@ export function HomeCarousel({
 }) {
   const [page, setPage] = useState(0)
   const [navigating, setNavigating] = useState(false)
+  const [scrollRequest, setScrollRequest] = useState(0)
+  const [bounds, setBounds] = useState({ start: true, end: pages.length <= 1 })
   const navigationPending = useRef(false)
   const viewport = useRef<HTMLDivElement>(null)
   const scrollTarget = useRef<number | null>(null)
@@ -93,6 +95,14 @@ export function HomeCarousel({
   )
   function updateVisibleItems(element: HTMLDivElement) {
     if (!continuous) return
+    const start = element.scrollLeft <= 1
+    const end =
+      element.scrollWidth - element.clientWidth - element.scrollLeft <= 1
+    setBounds((previous) =>
+      previous.start === start && previous.end === end
+        ? previous
+        : { start, end },
+    )
     const bounds = element.getBoundingClientRect()
     element.querySelectorAll<HTMLElement>('article').forEach((item) => {
       const box = item.getBoundingClientRect()
@@ -119,7 +129,11 @@ export function HomeCarousel({
     observer.observe(element)
     return () => observer.disconnect()
   })
-  function changePage(next: number, fromScroll = false) {
+  function changePage(
+    next: number,
+    fromScroll = false,
+    direction = Math.sign(next - currentPage),
+  ) {
     if (scrollable) {
       const element = viewport.current
       scrollTarget.current =
@@ -130,11 +144,12 @@ export function HomeCarousel({
                 next * (element.clientWidth + Number(element.dataset.gap ?? 0)),
               )
             : (scrollTarget.current ?? element.scrollLeft) +
-              Math.sign(next - currentPage) *
+              direction *
                 (element.clientWidth + Number(element.dataset.gap ?? 0))
           : next
     }
     setPage(next)
+    if (scrollable) setScrollRequest((request) => request + 1)
     onPageChange?.(next)
   }
   useLayoutEffect(() => {
@@ -153,7 +168,15 @@ export function HomeCarousel({
         ? 'instant'
         : 'smooth',
     })
-  }, [currentPage, pageCount, scrollable, itemCount, continuous, offset])
+  }, [
+    currentPage,
+    pageCount,
+    scrollable,
+    itemCount,
+    continuous,
+    offset,
+    scrollRequest,
+  ])
 
   const position =
     layout === 'home'
@@ -166,20 +189,27 @@ export function HomeCarousel({
           ? 'absolute top-1/2 -translate-y-1/2 rounded-full shadow-md lg:top-[calc((100cqw-160px)/12)]'
           : arrowPosition
 
-  async function nextPage(targetPage = currentPage + 1, fromScroll = false) {
+  async function nextPage(
+    targetPage = continuous && !hasMore
+      ? Math.min(currentPage + 1, pageCount - 1)
+      : currentPage + 1,
+    fromScroll = false,
+  ) {
     if (navigationPending.current || (loadingMore && !scrollable)) return
     if (onBeforeNext) {
       navigationPending.current = true
       setNavigating(true)
       try {
-        if (await onBeforeNext(targetPage)) changePage(targetPage, fromScroll)
+        if (await onBeforeNext(targetPage))
+          changePage(targetPage, fromScroll, 1)
       } finally {
         navigationPending.current = false
         setNavigating(false)
       }
       return
     }
-    if (currentPage < pageCount - 1) changePage(currentPage + 1)
+    if (currentPage < pageCount - 1 || (continuous && !bounds.end))
+      changePage(targetPage, fromScroll, 1)
     else if ((await onLoadMore?.()) && lastPageFull) changePage(currentPage + 1)
   }
 
@@ -302,13 +332,15 @@ export function HomeCarousel({
       </div>
       {(pageCount > 1 || hasMore) && (
         <>
-          {currentPage > 0 && (
+          {(continuous ? !bounds.start : currentPage > 0) && (
             <Button
               size="icon"
               className={`${position} left-1 size-9 -translate-x-1/2`}
               aria-label={`${label} 이전 곡 보기`}
               disabled={navigating}
-              onClick={() => changePage(currentPage - 1)}
+              onClick={() =>
+                changePage(Math.max(0, currentPage - 1), false, -1)
+              }
             >
               <svg
                 width="18"
@@ -327,7 +359,8 @@ export function HomeCarousel({
               </svg>
             </Button>
           )}
-          {(currentPage < pageCount - 1 || hasMore) && (
+          {((continuous ? !bounds.end : currentPage < pageCount - 1) ||
+            hasMore) && (
             <Button
               size="icon"
               className={`${position} right-1 size-9 translate-x-1/2`}
