@@ -200,6 +200,8 @@ function GroupSection({
               loadingMore={
                 query.isFetching && songs.length < (currentPage + 2) * pageSize
               }
+              itemsPerPage={pageSize}
+              itemCount={songs.length}
               lastPageFull={songs.length % pageSize === 0}
               onBeforeNext={prepareNextPage}
               onPageChange={(page) => setPosition({ size: pageSize, page })}

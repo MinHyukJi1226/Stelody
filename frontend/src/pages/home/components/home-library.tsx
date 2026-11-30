@@ -1,3 +1,4 @@
+import { useMediaQuery } from '@/shared/lib/use-media-query'
 import { useEffect } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -35,6 +36,8 @@ function PlaylistPreview({
 }
 
 export function HomeLibrary({ userId }: { userId: string }) {
+  const desktop = useMediaQuery('(min-width:1024px)')
+  const songPageSize = 6
   const playlists = useInfiniteQuery(playlistListOptions(userId))
   const favorites = useInfiniteQuery(favoriteListOptions(userId))
   const lists = playlists.data?.pages.flatMap((page) => page.items) ?? []
@@ -136,35 +139,42 @@ export function HomeLibrary({ userId }: { userId: string }) {
           ) : (
             <>
               <HomeCarousel
+                key={String(desktop)}
                 label="내가 좋아하는 곡"
                 layout="home"
                 scrollable
                 hasMore={
                   favorites.hasNextPage &&
-                  (favorites.data?.pages[0]?.availableCount ?? songs.length) > 6
+                  (favorites.data?.pages[0]?.availableCount ?? songs.length) >
+                    songPageSize
                 }
-                lastPageFull={songs.length % 6 === 0}
+                itemsPerPage={desktop ? songPageSize : undefined}
+                itemCount={songs.length}
+                lastPageFull={songs.length % songPageSize === 0}
                 loadingMore={favorites.isFetchingNextPage}
                 onBeforeNext={async (page) => {
                   let count = songs.length
                   let hasNext = favorites.hasNextPage
-                  while (count < (page + 1) * 6 && hasNext) {
+                  while (count < (page + 1) * songPageSize && hasNext) {
                     const result = await favorites.fetchNextPage()
-                    if (result.isError) return count > page * 6
+                    if (result.isError) return count > page * songPageSize
                     count =
                       result.data?.pages.flatMap(({ items }) =>
                         items.filter((item) => item.available && item.song),
                       ).length ?? 0
                     hasNext = result.hasNextPage
                   }
-                  return count > page * 6
+                  return count > page * songPageSize
                 }}
                 pages={Array.from(
-                  { length: Math.ceil(songs.length / 6) },
+                  { length: Math.ceil(songs.length / songPageSize) },
                   (_, index) => (
                     <HomeSongGrid
                       key={index}
-                      songs={songs.slice(index * 6, (index + 1) * 6)}
+                      songs={songs.slice(
+                        index * songPageSize,
+                        (index + 1) * songPageSize,
+                      )}
                     />
                   ),
                 )}

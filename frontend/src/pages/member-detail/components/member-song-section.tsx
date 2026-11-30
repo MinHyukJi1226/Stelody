@@ -169,6 +169,8 @@ export function MemberSongSection({
               loadingMore={
                 query.isFetching && songs.length < (currentPage + 2) * pageSize
               }
+              itemsPerPage={pageSize}
+              itemCount={songs.length}
               lastPageFull={songs.length % pageSize === 0}
               onBeforeNext={preparePage}
               onPageChange={(page) => setPosition({ size: pageSize, page })}

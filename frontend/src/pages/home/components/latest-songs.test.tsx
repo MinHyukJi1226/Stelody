@@ -11,6 +11,8 @@ import type { Song } from '@/features/songs/api'
 import { server } from '@/test/server'
 import { LatestSongs } from './latest-songs'
 
+vi.mock('@/shared/lib/use-media-query', () => ({ useMediaQuery: () => false }))
+
 vi.mock('./home-scrolling-text', () => ({
   HomeScrollingText: ({ children }: { children: ReactNode }) => (
     <span>{children}</span>

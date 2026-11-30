@@ -683,7 +683,12 @@ test('마지막 캐러셀 페이지에서도 섹션의 모든 곡을 펼칠 수 
   for (let index = 1; index < pages; index++) {
     await next.click()
     await expect(cover.getByRole('article').first()).toContainText(
-      songs[index * (pages === 2 ? 6 : 2)]!.title,
+      songs[
+        Math.min(
+          index * (pages === 2 ? 6 : 2),
+          songs.length - (pages === 2 ? 6 : 2),
+        )
+      ]!.title,
     )
   }
   await expect(next).toHaveCount(0)
