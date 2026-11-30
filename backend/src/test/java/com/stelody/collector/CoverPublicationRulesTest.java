@@ -35,6 +35,43 @@ class CoverPublicationRulesTest {
     return rules.decide(video, new DiscoveryRules().decide(video, true), members, NOW);
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Song / 아오쿠모 린 & External Artist cover",
+        "Song / 아오쿠모 린 & External Artist cover [4K]",
+        "Song cover - 아오쿠모 린 & External Artist",
+        "Song / External Artist & 아오쿠모 린 cover 【4K】",
+        "Song cover - 아오쿠모 린 & (External Artist)",
+        "Song cover - 아오쿠모 린 x External Artist [4K]",
+        "Song cover - 아오쿠모 린 feat. External Artist",
+        "Song cover - External Artist featuring 아오쿠모 린",
+        "Song cover - 아오쿠모 린 + External Artist",
+        "Song cover - External Artist × 아오쿠모 린",
+        "Song / 아오쿠모 린 & External Artist & 유즈하 리코 cover [4K]"
+      })
+  void explicitExternalJointCreditsNeverBecomePartialMemberLists(String title) {
+    var riko =
+        new CoverPublicationRules.Member(new UUID(0, 2), 0, List.of("유즈하 리코", "Yuzuha Riko"));
+    assertThat(decide(video(title, 235L, "none", NOW), List.of(member, riko)).eligible()).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Song / 아오쿠모 린 & 유즈하 리코 cover [4K]",
+        "Song cover - 아오쿠모 린 & 유즈하 리코",
+        "Song / 아오쿠모 린 [4K] & 유즈하 리코 cover",
+        "[4K] 아오쿠모 린 (Aokumo Rin) x 유즈하 리코 Yuzuha Riko cover",
+        "Song cover - 유즈하 리코 feat. 아오쿠모 린"
+      })
+  void confirmedJointCreditsIgnoreDelimiterAndDecorativeLabelPlacement(String title) {
+    var riko =
+        new CoverPublicationRules.Member(new UUID(0, 2), 0, List.of("유즈하 리코", "Yuzuha Riko"));
+    assertThat(decide(video(title, 235L, "none", NOW), List.of(member, riko)).participants())
+        .containsExactly(member, riko);
+  }
+
   @Test
   void memberMentionsIgnoreCoverPositionAndDeduplicateBilingualNames() {
     var riko =

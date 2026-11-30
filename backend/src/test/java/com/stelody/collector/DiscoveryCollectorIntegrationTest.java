@@ -329,6 +329,29 @@ class DiscoveryCollectorIntegrationTest {
         .containsOnly(true);
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Song / 아오쿠모 린 & External Artist cover [4K]",
+        "Song cover - 아오쿠모 린 & External Artist"
+      })
+  void unresolvedJointCreditsRemainReviewForUploadsAndCompletedPremieres(String title) {
+    enableAuto();
+    page(null, null, 1);
+    clearCovers(title, "none", "PT3M55S", "2026-09-01T00:00:00Z", 1);
+    assertThat(autoRun(NOW, true, true, false).status()).isEqualTo("SUCCEEDED");
+    observePremiere(2, title, NOW, false, false);
+    observePremiere(2, title, NOW.plusSeconds(420), true, true);
+    assertThat(count("review_item")).isEqualTo(2);
+    assertThat(writer.queryForList("SELECT review_status FROM app.review_item", String.class))
+        .containsOnly("PENDING");
+    assertThat(writer.queryForList("SELECT decision_reason FROM app.review_item", String.class))
+        .containsExactlyInAnyOrder("PARTICIPANTS_UNCONFIRMED", "COVER_REQUIRES_PARTICIPANT_REVIEW");
+    assertThat(count("song_entry")).isZero();
+    assertThat(count("cover_auto_registration")).isZero();
+    assertThat(count("premiere_auto_registration")).isZero();
+  }
+
   @Test
   void scheduledMidnightScanDoesNotSkipChannelsScannedLessThanTwoHoursAgo() {
     var midnight = Instant.parse("2026-10-01T15:00:00Z");

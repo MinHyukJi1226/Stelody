@@ -25,6 +25,17 @@ public final class CoverPublicationRules {
       Pattern.compile(
           "(?iu)(?<![\\p{L}\\p{N}])(shorts?|clips?|live|livestream|teaser|trailer|preview|medley|mashup|guest|reaction|relay|remix|instrumental)(?![\\p{L}\\p{N}])|쇼츠|클립|메들리|다시보기|미리보기|歌枠|切り抜き|合唱");
 
+  private static final String KNOWN_MEMBER = "\uE000";
+  private static final Pattern JOINT_CREDIT =
+      Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])(feat|featuring|ft|x)(?![\\p{L}\\p{N}])|[&+×]");
+  private static final Pattern DECORATIVE_LABEL =
+      Pattern.compile(
+          "(?iu)[\\[【(]\\s*(?:[248]k|4320p|2160p|1440p|1080p|720p|hd|fhd|uhd)\\s*[\\]】)]");
+  private static final Pattern COVER_LABEL =
+      Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])(cover|covered|by)(?![\\p{L}\\p{N}])");
+  private static final Pattern CREDIT_PUNCTUATION =
+      Pattern.compile("[^\\p{L}\\p{M}\\p{N}\\p{Co}]+");
+
   public Result decide(
       VideoObservation video,
       DiscoveryRules.Decision classification,
@@ -60,40 +71,9 @@ public final class CoverPublicationRules {
     var mentioned =
         members.stream().filter(m -> m.names().stream().anyMatch(n -> contains(title, n))).toList();
     if (mentioned.isEmpty()) return no("PARTICIPANTS_UNCONFIRMED");
-    // Only explicit joint-credit evidence needs an unresolved-participant check.
-    // Decorative text or cover-marker placement does not gate ordinary member recognition.
-    var coveredBy = Pattern.compile("(?iu)covered\\s+by\\s+(.+)$").matcher(title);
-    boolean explicitBy = coveredBy.find();
-    int slash = title.lastIndexOf('/');
-    boolean trailingSlash =
-        slash >= 0 && slash > title.lastIndexOf(']') && slash > title.lastIndexOf('】');
-    String credit = explicitBy ? coveredBy.group(1) : title.substring(slash + 1);
-    boolean jointCredit =
-        Pattern.compile(
-                "(?iu)(?<![\\p{L}\\p{N}])(feat|featuring|ft|duet|collab|collaboration|chorus|x)(?![\\p{L}\\p{N}])|[&+×]|합창|콜라보|듀엣")
-            .matcher(credit)
-            .find();
-    if ((explicitBy || trailingSlash) && jointCredit) {
-      for (String name :
-          mentioned.stream()
-              .flatMap(m -> m.names().stream())
-              .map(SearchText::normalize)
-              .sorted(java.util.Comparator.comparingInt(String::length).reversed())
-              .toList())
-        credit =
-            credit.replaceAll(
-                "(?<![\\p{L}\\p{N}])" + Pattern.quote(name) + "(?![\\p{L}\\p{N}])", " ");
-      credit =
-          credit
-              .replaceAll("\\([\\p{L}\\p{M} .’'_-]+\\)", " ")
-              .replaceAll(
-                  "(?iu)(?<![\\p{L}\\p{N}])(cover|covered|by|feat|featuring|ft|duet|collab|collaboration|chorus|x)(?![\\p{L}\\p{N}])|합창|콜라보|듀엣",
-                  " ")
-              .replaceAll("[^\\p{L}\\p{M}\\p{N}]+", "");
-      if (!credit.isEmpty()) return no("PARTICIPANTS_UNCONFIRMED");
-    } else if (Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])(feat|featuring|ft)(?![\\p{L}\\p{N}])")
-        .matcher(title)
-        .find()) return no("PARTICIPANTS_UNCONFIRMED");
+    // Validate every explicit joining credit, regardless of title separators or label placement.
+    // Unknown collaborator names must never disappear with decorative/parenthesized text.
+    if (hasUnresolvedJointCredit(title, mentioned)) return no("PARTICIPANTS_UNCONFIRMED");
 
     if (mentioned.size() == 1
         && Pattern.compile(
@@ -119,6 +99,34 @@ public final class CoverPublicationRules {
         mentioned.getFirst(),
         mentioned.size() == 1 ? "EXPLICIT_SOLO_COVER_CREDIT" : "EXPLICIT_MEMBER_COVER_CREDIT",
         mentioned);
+  }
+
+  private boolean hasUnresolvedJointCredit(String title, List<Member> mentioned) {
+    // Only substitutions of registered aliases may introduce the marker.
+    String credit = title.replace(KNOWN_MEMBER, " ");
+    for (String name :
+        mentioned.stream()
+            .flatMap(m -> m.names().stream())
+            .map(SearchText::normalize)
+            .filter(n -> !n.isEmpty())
+            .distinct()
+            .sorted(Comparator.comparingInt(String::length).reversed())
+            .toList()) {
+      credit =
+          credit.replaceAll(
+              "(?<![\\p{L}\\p{N}])" + Pattern.quote(name) + "(?![\\p{L}\\p{N}])", KNOWN_MEMBER);
+    }
+    credit = DECORATIVE_LABEL.matcher(credit).replaceAll(" ");
+    credit = COVER_LABEL.matcher(credit).replaceAll(" ");
+    var joints = JOINT_CREDIT.matcher(credit);
+    while (joints.find()) {
+      String before =
+          CREDIT_PUNCTUATION.matcher(credit.substring(0, joints.start())).replaceAll(" ").strip();
+      String after =
+          CREDIT_PUNCTUATION.matcher(credit.substring(joints.end())).replaceAll(" ").strip();
+      if (!before.endsWith(KNOWN_MEMBER) || !after.startsWith(KNOWN_MEMBER)) return true;
+    }
+    return false;
   }
 
   private boolean contains(String title, String name) {
