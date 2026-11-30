@@ -213,6 +213,60 @@ class DiscoveryCollectorIntegrationTest {
   }
 
   @Test
+  void missingUploadsPlaylistDoesNotBlockLaterChannelsOrHideFailure() {
+    enableAuto();
+    String bad = "UC" + "b".repeat(22), badUploads = "UU" + "b".repeat(22);
+    writer.update(
+        "INSERT INTO app.channel(id,youtube_id,name,channel_type,collection_enabled) VALUES(?,?,'unavailable Topic','GROUP',true)",
+        new UUID(0, 0),
+        bad);
+    server.stubFor(
+        get(urlPathEqualTo("/channels"))
+            .withQueryParam("id", equalTo(bad))
+            .willReturn(
+                okJson(
+                    mapper.writeValueAsString(
+                        Map.of(
+                            "kind",
+                            "youtube#channelListResponse",
+                            "items",
+                            List.of(
+                                Map.of(
+                                    "id",
+                                    bad,
+                                    "contentDetails",
+                                    Map.of(
+                                        "relatedPlaylists", Map.of("uploads", badUploads)))))))));
+    page(null, null, 1);
+    server.stubFor(
+        get(urlPathEqualTo("/playlistItems"))
+            .atPriority(1)
+            .withQueryParam("playlistId", equalTo(badUploads))
+            .willReturn(aResponse().withStatus(404)));
+    clearCovers("ERROR [niki] / 아오쿠모 린 Cover", "none", "PT3M55S", "2026-09-01T00:00:00Z", 1);
+    var result = autoRun(NOW, true, true, false);
+    assertThat(result.status()).isEqualTo("FAILED");
+    assertThat(result.code()).isEqualTo("API_HTTP_404");
+    assertThat(count("song_entry")).isEqualTo(1);
+    assertThat(writer.queryForObject("SELECT title FROM app.song_entry", String.class))
+        .isEqualTo("ERROR [niki]");
+    assertThat(writer.queryForObject("SELECT review_status FROM app.review_item", String.class))
+        .isEqualTo("REGISTERED");
+    assertThat(
+            writer.queryForObject(
+                "SELECT last_scanned_at FROM app.discovery_channel_state WHERE channel_id=?",
+                java.sql.Timestamp.class,
+                CHANNEL))
+        .isNotNull();
+    assertThat(
+            writer.queryForObject(
+                "SELECT last_scanned_at FROM app.discovery_channel_state WHERE channel_id=?",
+                java.sql.Timestamp.class,
+                new UUID(0, 0)))
+        .isNull();
+  }
+
+  @Test
   void scheduledMidnightScanDoesNotSkipChannelsScannedLessThanTwoHoursAgo() {
     var midnight = Instant.parse("2026-10-01T15:00:00Z");
     page(null, null, 1);

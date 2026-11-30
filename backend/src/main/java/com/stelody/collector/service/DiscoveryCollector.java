@@ -94,86 +94,100 @@ public final class DiscoveryCollector {
           repository.ruleVersion(token, run, rules.version());
           repository.checkPublicationPrivileges();
           repository.cleanup(token, clock.instant());
+          String channelError = null;
           for (var channel : channels) {
-            budget.remaining();
-            var state =
-                repository.state(token, channel, uploads.uploads(channel.youtubeId(), budget));
-            boolean bootstrap = state.head() == null && !state.inProgress();
-            if (options.backfill() && bootstrap)
-              throw new CollectionFailure("DISCOVERY_REQUIRED_FIRST", false);
-            boolean scan =
-                options.backfill()
-                    ? !state.backfillComplete()
-                    : state.inProgress()
-                        || state.lastScanned() == null
-                        || (scanBoundary == null
-                            ? !state.lastScanned().isAfter(clock.instant().minusSeconds(7200))
-                            : state.lastScanned().isBefore(scanBoundary));
-            var tokens = new HashSet<String>();
-            for (int page = 0; scan && page < options.maxPages(); page++) {
+            try {
               budget.remaining();
-              String cursor = options.backfill() ? state.backfillToken() : state.token();
-              if (cursor != null && !tokens.add(cursor))
-                throw new CollectionFailure("PAGE_TOKEN_CYCLE", false);
-              YouTubeUploadsClient.Page response;
-              try {
-                response = uploads.page(channel.youtubeId(), state.uploads(), cursor, budget);
-              } catch (CollectionFailure failure) {
-                if (failure.code().equals("INVALID_PAGE_TOKEN"))
-                  repository.resetPage(token, channel, options.backfill());
-                throw failure;
-              }
-              String head =
-                  state.inProgress()
-                      ? state.pendingHead()
-                      : response.videoIds().isEmpty()
-                          ? state.head()
-                          : response.videoIds().getFirst();
-              int boundary =
-                  options.backfill() || state.head() == null
-                      ? -1
-                      : response.videoIds().indexOf(state.head());
-              List<String> ids =
-                  boundary < 0 ? response.videoIds() : response.videoIds().subList(0, boundary);
-              var needed = repository.needed(ids);
-              Map<String, VideoObservation> observations =
-                  needed.isEmpty() ? Map.of() : videos.fetch(needed, budget);
-              boolean complete =
+              var state =
+                  repository.state(token, channel, uploads.uploads(channel.youtubeId(), budget));
+              boolean bootstrap = state.head() == null && !state.inProgress();
+              if (options.backfill() && bootstrap)
+                throw new CollectionFailure("DISCOVERY_REQUIRED_FIRST", false);
+              boolean scan =
                   options.backfill()
-                      ? response.nextToken() == null
-                      : bootstrap || boundary >= 0 || response.nextToken() == null;
-              budget.remaining();
-              state =
-                  repository.savePage(
+                      ? !state.backfillComplete()
+                      : state.inProgress()
+                          || state.lastScanned() == null
+                          || (scanBoundary == null
+                              ? !state.lastScanned().isAfter(clock.instant().minusSeconds(7200))
+                              : state.lastScanned().isBefore(scanBoundary));
+              var tokens = new HashSet<String>();
+              for (int page = 0; scan && page < options.maxPages(); page++) {
+                budget.remaining();
+                String cursor = options.backfill() ? state.backfillToken() : state.token();
+                if (cursor != null && !tokens.add(cursor))
+                  throw new CollectionFailure("PAGE_TOKEN_CYCLE", false);
+                YouTubeUploadsClient.Page response;
+                try {
+                  response = uploads.page(channel.youtubeId(), state.uploads(), cursor, budget);
+                } catch (CollectionFailure failure) {
+                  if (failure.code().equals("INVALID_PAGE_TOKEN"))
+                    repository.resetPage(token, channel, options.backfill());
+                  throw failure;
+                }
+                String head =
+                    state.inProgress()
+                        ? state.pendingHead()
+                        : response.videoIds().isEmpty()
+                            ? state.head()
+                            : response.videoIds().getFirst();
+                int boundary =
+                    options.backfill() || state.head() == null
+                        ? -1
+                        : response.videoIds().indexOf(state.head());
+                List<String> ids =
+                    boundary < 0 ? response.videoIds() : response.videoIds().subList(0, boundary);
+                var needed = repository.needed(ids);
+                Map<String, VideoObservation> observations =
+                    needed.isEmpty() ? Map.of() : videos.fetch(needed, budget);
+                boolean complete =
+                    options.backfill()
+                        ? response.nextToken() == null
+                        : bootstrap || boundary >= 0 || response.nextToken() == null;
+                budget.remaining();
+                state =
+                    repository.savePage(
+                        token,
+                        run,
+                        channel,
+                        state,
+                        observations,
+                        decisions(observations, rules),
+                        head,
+                        response.nextToken(),
+                        complete,
+                        bootstrap,
+                        options.backfill(),
+                        clock.instant());
+                if (complete) break;
+              }
+              if (!options.backfill()) {
+                var deferred =
+                    repository.needed(
+                        repository.recheck(channel, clock.instant().minusSeconds(7200)));
+                if (!deferred.isEmpty()) {
+                  var observations = videos.fetch(deferred, budget);
+                  budget.remaining();
+                  repository.refresh(
                       token,
-                      run,
                       channel,
-                      state,
                       observations,
                       decisions(observations, rules),
-                      head,
-                      response.nextToken(),
-                      complete,
-                      bootstrap,
-                      options.backfill(),
                       clock.instant());
-              if (complete) break;
-            }
-            if (!options.backfill()) {
-              var deferred =
-                  repository.needed(
-                      repository.recheck(channel, clock.instant().minusSeconds(7200)));
-              if (!deferred.isEmpty()) {
-                var observations = videos.fetch(deferred, budget);
-                budget.remaining();
-                repository.refresh(
-                    token, channel, observations, decisions(observations, rules), clock.instant());
+                }
               }
+            } catch (CollectionFailure failure) {
+              if (!failure.code().equals("API_HTTP_404")
+                  && !failure.code().equals("CHANNEL_UNAVAILABLE")) throw failure;
+              channelError = failure.code();
+              org.slf4j.LoggerFactory.getLogger(DiscoveryCollector.class)
+                  .warn("discovery channel={} status=FAILED code={}", channel.id(), failure.code());
             }
           }
           budget.remaining();
-          repository.finish(token, run, "SUCCEEDED", null, clock.instant());
-          return new VideoCollector.Result(run, "SUCCEEDED", null);
+          String status = channelError == null ? "SUCCEEDED" : "FAILED";
+          repository.finish(token, run, status, channelError, clock.instant());
+          return new VideoCollector.Result(run, status, channelError);
         } catch (RuntimeException error) {
           String code =
               error instanceof CollectionFailure failure ? failure.code() : "DATABASE_ERROR";
