@@ -5,21 +5,25 @@ import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 
-/** Conservative solo credits. Upload ownership is never participant evidence. */
+/** Resolves registered member names and aliases. Upload ownership is never participant evidence. */
 public final class CoverPublicationRules {
-  public static final String VERSION = "solo-credit-v1";
+  public static final String VERSION = "member-names-v2";
 
   public record Member(UUID id, long version, List<String> names) {}
 
-  public record Result(Member member, String reason) {
+  public record Result(Member member, String reason, List<Member> participants) {
+    public Result(Member member, String reason) {
+      this(member, reason, member == null ? List.of() : List.of(member));
+    }
+
     public boolean eligible() {
-      return member != null;
+      return !participants.isEmpty();
     }
   }
 
   private static final Pattern AMBIGUOUS =
       Pattern.compile(
-          "(?iu)(?<![\\p{L}\\p{N}])(shorts?|clips?|live|livestream|teaser|trailer|preview|medley|mashup|duet|feat|featuring|ft|collab|collaboration|chorus|reaction|relay|remix|instrumental|x)(?![\\p{L}\\p{N}])|[&+×]|쇼츠|클립|합창|콜라보|듀엣|메들리|다시보기|미리보기|歌枠|切り抜き|合唱");
+          "(?iu)(?<![\\p{L}\\p{N}])(shorts?|clips?|live|livestream|teaser|trailer|preview|medley|mashup|guest|reaction|relay|remix|instrumental)(?![\\p{L}\\p{N}])|쇼츠|클립|메들리|다시보기|미리보기|歌枠|切り抜き|合唱");
 
   public Result decide(
       VideoObservation video,
@@ -55,16 +59,66 @@ public final class CoverPublicationRules {
         title)) return no("CONTENT_TYPE_CONFLICT");
     var mentioned =
         members.stream().filter(m -> m.names().stream().anyMatch(n -> contains(title, n))).toList();
-    if (mentioned.size() != 1) return no("PARTICIPANTS_UNCONFIRMED");
-    Member member = mentioned.getFirst();
-    // Keep the complete solo suffix check, without requiring a display spelling to be an alias.
-    String credit = MemberCredit.pattern(member.names());
-    String segment = title.substring(title.lastIndexOf('/') + 1).strip();
-    if (Pattern.compile(credit + "\\s+cover").matcher(segment).matches()
-        || Pattern.compile("(?<![\\p{L}\\p{N}])covered\\s+by\\s+" + credit + "\\s*$")
+    if (mentioned.isEmpty()) return no("PARTICIPANTS_UNCONFIRMED");
+    // Only explicit joint-credit evidence needs an unresolved-participant check.
+    // Decorative text or cover-marker placement does not gate ordinary member recognition.
+    var coveredBy = Pattern.compile("(?iu)covered\\s+by\\s+(.+)$").matcher(title);
+    boolean explicitBy = coveredBy.find();
+    int slash = title.lastIndexOf('/');
+    boolean trailingSlash =
+        slash >= 0 && slash > title.lastIndexOf(']') && slash > title.lastIndexOf('】');
+    String credit = explicitBy ? coveredBy.group(1) : title.substring(slash + 1);
+    boolean jointCredit =
+        Pattern.compile(
+                "(?iu)(?<![\\p{L}\\p{N}])(feat|featuring|ft|duet|collab|collaboration|chorus|x)(?![\\p{L}\\p{N}])|[&+×]|합창|콜라보|듀엣")
+            .matcher(credit)
+            .find();
+    if ((explicitBy || trailingSlash) && jointCredit) {
+      for (String name :
+          mentioned.stream()
+              .flatMap(m -> m.names().stream())
+              .map(SearchText::normalize)
+              .sorted(java.util.Comparator.comparingInt(String::length).reversed())
+              .toList())
+        credit =
+            credit.replaceAll(
+                "(?<![\\p{L}\\p{N}])" + Pattern.quote(name) + "(?![\\p{L}\\p{N}])", " ");
+      credit =
+          credit
+              .replaceAll("\\([\\p{L}\\p{M} .’'_-]+\\)", " ")
+              .replaceAll(
+                  "(?iu)(?<![\\p{L}\\p{N}])(cover|covered|by|feat|featuring|ft|duet|collab|collaboration|chorus|x)(?![\\p{L}\\p{N}])|합창|콜라보|듀엣",
+                  " ")
+              .replaceAll("[^\\p{L}\\p{M}\\p{N}]+", "");
+      if (!credit.isEmpty()) return no("PARTICIPANTS_UNCONFIRMED");
+    } else if (Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])(feat|featuring|ft)(?![\\p{L}\\p{N}])")
+        .matcher(title)
+        .find()) return no("PARTICIPANTS_UNCONFIRMED");
+
+    if (mentioned.size() == 1
+        && Pattern.compile(
+                "(?iu)(?<![\\p{L}\\p{N}])(duet|collab|collaboration|chorus|x)(?![\\p{L}\\p{N}])|합창|콜라보|듀엣")
             .matcher(title)
-            .find()) return new Result(member, "EXPLICIT_SOLO_COVER_CREDIT");
-    return no("PARTICIPANTS_UNCONFIRMED");
+            .find()) return no("PARTICIPANTS_UNCONFIRMED");
+
+    // An alias shared by distinct members cannot identify either member reliably.
+    for (var member : mentioned)
+      for (String name : member.names()) {
+        if (contains(title, name)
+            && mentioned.stream()
+                    .filter(
+                        m ->
+                            m.names().stream()
+                                .anyMatch(
+                                    n ->
+                                        SearchText.normalize(n).equals(SearchText.normalize(name))))
+                    .count()
+                > 1) return no("PARTICIPANTS_UNCONFIRMED");
+      }
+    return new Result(
+        mentioned.getFirst(),
+        mentioned.size() == 1 ? "EXPLICIT_SOLO_COVER_CREDIT" : "EXPLICIT_MEMBER_COVER_CREDIT",
+        mentioned);
   }
 
   private boolean contains(String title, String name) {

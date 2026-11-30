@@ -54,7 +54,9 @@ class SchemaSquashIntegrationTest {
             .schemas("app", "session")
             .defaultSchema("app")
             .placeholders(Map.of("runtimeRole", "stelody_app"));
-    return legacy ? config.locations(LegacyMigrations.location()) : config;
+    return legacy
+        ? config.locations(LegacyMigrations.location())
+        : config.locations(OriginalInitialSchema.location());
   }
 
   void create(String database, boolean legacy) {

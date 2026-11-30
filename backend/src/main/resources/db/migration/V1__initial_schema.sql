@@ -1681,3 +1681,88 @@ INSERT INTO app.special_event_scan_state (singleton, last_song_id) VALUES
 
 INSERT INTO app.view_milestone_control (singleton, retry_after, last_error_code) VALUES
 	(true, NULL, NULL);
+-- Pre-release member-cover extension folded into the initial schema.
+CREATE FUNCTION app.publish_member_cover(candidate_id uuid, observed_at timestamptz, participants jsonb,
+    display_title text, normalized_title text, can_embed boolean, owner_token uuid, premiere boolean)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog' AS $$
+DECLARE
+    candidate app.review_item%ROWTYPE;
+    source_channel app.channel%ROWTYPE;
+    song uuid := gen_random_uuid();
+    video uuid := gen_random_uuid();
+    participant_count integer;
+BEGIN
+    PERFORM singleton FROM app.collection_control c
+        WHERE c.singleton AND c.owner_token=publish_member_cover.owner_token FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'LOCK_LOST'; END IF;
+    PERFORM singleton FROM app.cover_publication_control WHERE singleton AND enabled FOR SHARE;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF observed_at IS NULL OR participants IS NULL OR jsonb_typeof(participants)<>'array' THEN RETURN NULL; END IF;
+    participant_count := jsonb_array_length(participants);
+    IF participant_count<1 OR participant_count>100
+        OR (SELECT count(DISTINCT (p->>'id')::uuid) FROM jsonb_array_elements(participants) p)<>participant_count
+        OR display_title IS NULL OR btrim(display_title)='' OR length(display_title)>300
+        OR normalized_title IS NULL OR btrim(normalized_title)='' OR length(normalized_title)>400
+        OR premiere IS NULL THEN RETURN NULL; END IF;
+    SELECT * INTO candidate FROM app.review_item WHERE id=candidate_id FOR UPDATE;
+    IF NOT FOUND OR candidate.review_status<>'PENDING' OR candidate.availability<>'PUBLIC'
+        OR candidate.disposition<>'REVIEW' OR candidate.suggested_type<>'COVER'
+        OR candidate.source_observed_at<>observed_at OR candidate.source_published_at IS NULL
+        OR candidate.source_published_at>observed_at OR candidate.source_duration_seconds IS NULL
+        OR candidate.source_duration_seconds<=0 OR candidate.source_title IS NULL
+        OR btrim(candidate.source_title)='' OR length(candidate.source_title)>300 THEN RETURN NULL; END IF;
+    IF premiere THEN
+        IF candidate.decision_reason<>'EXPLICIT_PREMIERE_CREDIT' THEN RETURN NULL; END IF;
+        PERFORM youtube_id FROM app.youtube_public_schedule p
+            WHERE p.youtube_id=candidate.youtube_id AND p.channel_id=candidate.channel_id
+              AND p.observed_at=publish_member_cover.observed_at
+              AND actual_start_at IS NOT NULL AND actual_end_at IS NOT NULL
+              AND actual_start_at<=actual_end_at AND actual_end_at<=publish_member_cover.observed_at
+              AND song_type='COVER' FOR UPDATE;
+        IF NOT FOUND THEN RETURN NULL; END IF;
+    ELSE
+        IF candidate.decision_reason NOT IN ('EXPLICIT_SOLO_COVER_CREDIT','EXPLICIT_MEMBER_COVER_CREDIT')
+            OR candidate.source_duration_seconds<=180 THEN RETURN NULL; END IF;
+    END IF;
+    SELECT * INTO source_channel FROM app.channel WHERE id=candidate.channel_id FOR SHARE;
+    IF NOT FOUND OR NOT source_channel.collection_enabled OR source_channel.channel_type NOT IN ('GROUP','MEMBER') THEN RETURN NULL; END IF;
+    PERFORM m.id FROM app.member m WHERE m.id IN
+        (SELECT (p->>'id')::uuid FROM jsonb_array_elements(participants) p) ORDER BY m.id FOR SHARE;
+    IF (SELECT count(*) FROM jsonb_array_elements(participants) p JOIN app.member m
+        ON m.id=(p->>'id')::uuid AND m.version=(p->>'version')::bigint)<>participant_count
+        OR (source_channel.channel_type='MEMBER' AND NOT EXISTS
+            (SELECT 1 FROM jsonb_array_elements(participants) p WHERE (p->>'id')::uuid=source_channel.member_id)) THEN
+        UPDATE app.review_item SET decision_reason='PARTICIPANT_CONFIGURATION_CHANGED',version=version+1 WHERE id=candidate_id;
+        RETURN NULL;
+    END IF;
+    IF EXISTS(SELECT 1 FROM app.video WHERE youtube_id=candidate.youtube_id) THEN RETURN NULL; END IF;
+    INSERT INTO app.song_entry(id,title,search_title,song_type,visibility)
+        VALUES(song,display_title,normalized_title,'COVER','DRAFT');
+    INSERT INTO app.video(id,song_id,youtube_id,channel_id,video_kind,availability,source_title,
+        source_published_at,source_thumbnail_url,source_duration_seconds,source_observed_at,status_observed_at,embeddable)
+        VALUES(video,song,candidate.youtube_id,candidate.channel_id,'OFFICIAL_COVER','PUBLIC',candidate.source_title,
+        candidate.source_published_at,candidate.source_thumbnail_url,candidate.source_duration_seconds,observed_at,observed_at,can_embed)
+        ON CONFLICT(youtube_id) DO NOTHING;
+    IF NOT FOUND THEN DELETE FROM app.song_entry WHERE id=song; RETURN NULL; END IF;
+    INSERT INTO app.song_member(song_id,member_id,position,confirmed)
+        SELECT song,(p.value->>'id')::uuid,(p.ordinality-1)::integer,true
+        FROM jsonb_array_elements(participants) WITH ORDINALITY p;
+    UPDATE app.song_entry SET representative_video_id=video,visibility='PUBLISHED' WHERE id=song;
+    UPDATE app.review_item SET review_status='REGISTERED',registered_video_id=video,version=version+1 WHERE id=candidate_id;
+    IF premiere THEN
+        INSERT INTO app.premiere_auto_registration(review_id,song_id,video_id,processed_at,rule_version,original_lookup_after)
+            VALUES(candidate_id,song,video,observed_at,candidate.rule_version||'/member-names-v2',observed_at);
+    ELSE
+        INSERT INTO app.cover_auto_registration(review_id,song_id,video_id,member_id,rule_version,reason,processed_at,original_lookup_after)
+            VALUES(candidate_id,song,video,(participants->0->>'id')::uuid,candidate.rule_version||'/member-names-v2',
+                candidate.decision_reason,observed_at,observed_at);
+    END IF;
+    RETURN song;
+END;
+$$;
+REVOKE ALL ON FUNCTION app.publish_member_cover(uuid,timestamptz,jsonb,text,text,boolean,uuid,boolean) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='stelody_collector') THEN
+        GRANT EXECUTE ON FUNCTION app.publish_member_cover(uuid,timestamptz,jsonb,text,text,boolean,uuid,boolean) TO stelody_collector;
+    END IF;
+END $$;

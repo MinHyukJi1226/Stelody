@@ -1,7 +1,7 @@
 # 마이그레이션 통합과 운영 이력 전환
 
 현재 `db/migration`은 `V1__initial_schema.sql` 하나로 시작합니다. 구 V1~V35를 모두 적용한
-빈 DB의 최종 테이블·함수·제약·인덱스·권한·초기값을 포함하며 다음 변경은 V2입니다.
+빈 DB의 최종 테이블·함수·제약·인덱스·권한·초기값을 포함합니다. 정식 공개 전 다인 커버 함수도 V1에 통합했습니다.
 API·실제 운영 데이터·공개 주소·사용자별 version 값은 변경하지 않습니다.
 
 기존 DB에는 초기 SQL을 실행하지 않습니다. 일반 앱 기동에서도 이력 전환을 자동 수행하지
@@ -46,7 +46,7 @@ python3 backend/tools/rebaseline.py \
   --history-backup=/비공개경로/legacy-v35-history.json
 ```
 
-6. `REBASELINED` 뒤 새 코드의 Flyway validate/migrate를 실행합니다. V1 초기 SQL이 다시
+6. `REBASELINED` 뒤 아래 정식 공개 전 V1 함수 보완 절차도 수행합니다. 기존 V35 이력 전환과 함수 보완의 이력 파일은 서로 다른 경로에 보관합니다. 이어서 새 코드의 Flyway validate/migrate를 실행합니다. V1 초기 SQL이 다시
    실행되지 않는지 확인하고 새 이미지를 배포합니다. 일반 앱의 운영 Flyway가 비활성이라면
    별도 마이그레이터 검증을 생략하지 않습니다.
 7. health, 로그인/CSRF/로그인 유지, 공개 검색·그룹·곡 상세·통계, 개인 목록 저장,
@@ -121,3 +121,22 @@ flyway -locations=filesystem:/비공개경로/legacy-v35-sql \
 구조·권한·초기값 비교, 데이터/세션/토큰 보존, 검사 모드, 이력 원복, V2 1회 적용,
 활성 연결·다른 DB·변조/누락/실패 이력 거절은 `SchemaSquashIntegrationTest`로 확인합니다.
 구 백업 및 신규/전환 V1 백업의 실제 pg_dump/pg_restore는 `BackupSchemaIntegrationTest`로 확인합니다.
+
+
+## 정식 공개 전 V1 함수 보완
+
+V2 파일 없이 현재 V1에 다인 커버 함수를 포함합니다. 기존 V1 DB(기존 SQL V1 및 구 V35에서 전환한 baseline)는 초기 SQL을 다시 실행하지 않습니다. 구 V1 백업도 원본 이력 그대로 복원한 다음 이 절차로 현재 앱과 맞춥니다.
+
+```sh
+# 읽기 전용: 알려진 V1 이력·체크섬·스키마 소유자·기존 함수 검증
+python3 backend/tools/refresh_initial_schema.py --database=<대상_DB명> --runtime-role=stelody_app
+
+# 서비스/수집/마이그레이터 중지, 새 암호화 백업·복원 검증, 운영 변경 승인 후에만 적용
+python3 backend/tools/refresh_initial_schema.py --database=<대상_DB명> --runtime-role=stelody_app \
+  --apply --services-stopped --backup-reference=<검증한_DB_백업_식별자> \
+  --history-backup=/비공개경로/initial-v1-history.json
+```
+
+스키마 소유자 전용 접속과 기존 TLS 검증을 유지합니다. 알려진 이전/현재 V1 SQL 체크섬 또는 검증된 V1 baseline만 허용하며, 실패·추가 버전·알 수 없는 체크섬/함수는 거절합니다. 기본 실행은 읽기 전용입니다. 적용 시 기존 이력을 600 파일로 별도 보관하고 서비스 연결·이력·함수 변경을 다시 검사한 한 트랜잭션에서 함수와 실행 권한만 추가합니다. SQL V1 이력의 체크섬만 현재 초기 SQL에 맞추고 baseline 이력은 그대로 둡니다. 앱 테이블·초기 멤버·기존 계정·곡·목록·세션 데이터는 재생성/수정/삭제하지 않습니다.
+
+적용 후 별도 Flyway validate/migrate에서 재실행 0건과 기존 데이터 보존을 확인합니다. 함수가 이미 일치하고 이력도 현재 상태이면 `CURRENT_INITIAL_SCHEMA`, 최초 적용은 `INITIAL_SCHEMA_REFRESHED`입니다. 검증만 한 상태는 `READY_TO_REFRESH_INITIAL_SCHEMA`이며 적용 완료를 뜻하지 않습니다. 실패 시 서비스를 중지한 채 확인하고 임의 repair/검증 무시로 우회하지 않습니다. 운영 DB 적용은 코드 커밋·푸시·PR 승인과 별도로 승인받습니다.

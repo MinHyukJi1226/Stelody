@@ -18,6 +18,7 @@ final class MemberCredit {
             .orElseThrow();
     // The registered leading name identifies the member. A single parenthesized spelling is
     // presentation text, not another identity lookup; joint-credit checks remain in the caller.
-    return "(?:" + names + ")(?:\\s*\\([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} .’'_-]*\\))?";
+    String single = "(?:" + names + ")(?:\\s*\\([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} .’'_-]*\\))?";
+    return single + "(?:[\\s,&+×/]+" + single + ")*";
   }
 }

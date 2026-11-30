@@ -35,6 +35,38 @@ class CoverPublicationRulesTest {
     return rules.decide(video, new DiscoveryRules().decide(video, true), members, NOW);
   }
 
+  @Test
+  void memberMentionsIgnoreCoverPositionAndDeduplicateBilingualNames() {
+    var riko =
+        new CoverPublicationRules.Member(new UUID(0, 2), 0, List.of("유즈하 리코", "Yuzuha Riko"));
+    for (String title :
+        List.of(
+            "ERROR [niki] / 유즈하 리코 Yuzuha Riko cover",
+            "Cover 유즈하 리코 ERROR",
+            "ERROR / 유즈하 리코 Yuzuha Riko cover 🎶 [4K]",
+            "ERROR covered by Yuzuha Riko")) {
+      var result = decide(video(title, 235L, "none", NOW), List.of(riko));
+      assertThat(result.participants()).containsExactly(riko);
+    }
+    var duo =
+        decide(
+            video("ERROR / 유즈하 리코 Yuzuha Riko & 아오쿠모 린 Aokumo Rin cover", 235L, "none", NOW),
+            List.of(riko, member));
+    assertThat(duo.participants()).containsExactly(riko, member);
+    assertThat(
+            decide(
+                    video("ERROR / 유즈하 리코 feat. 아오쿠모 린 cover", 235L, "none", NOW),
+                    List.of(riko, member))
+                .participants())
+        .hasSize(2);
+    assertThat(
+            decide(
+                    video("ERROR / Unregistered Artist & 유즈하 리코 cover", 235L, "none", NOW),
+                    List.of(riko))
+                .eligible())
+        .isFalse();
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -69,19 +101,19 @@ class CoverPublicationRulesTest {
         "노래 / 아오쿠모 린 (Guest / Rin) Cover",
         "노래 / 아오쿠모 린 (Aokumo Rin) Guest Cover",
         "노래 / 아오쿠모 린 (Aokumo Rin) (Guest) Cover",
-        "노래 / 아오쿠모 린 () Cover"
+        "노래 / 아오쿠모 린 (Guest) Cover"
       })
   void parenthesizedSpellingCannotHideAdditionalCredits(String title) {
     assertThat(decide(video(title, 240L, "none", NOW), List.of(member)).eligible()).isFalse();
   }
 
   @Test
-  void anotherKnownMemberInsideParenthesesStillRequiresReview() {
+  void anotherKnownMemberInsideParenthesesIsAConfirmedParticipant() {
     var other = new CoverPublicationRules.Member(new UUID(0, 2), 0, List.of("유즈하 리코"));
     assertThat(
             decide(video("노래 / 아오쿠모 린 (유즈하 리코) Cover", 240L, "none", NOW), List.of(member, other))
                 .eligible())
-        .isFalse();
+        .isTrue();
   }
 
   @ParameterizedTest
@@ -110,7 +142,7 @@ class CoverPublicationRulesTest {
     assertThat(
             decide(video("유즈하 리코 / 아오쿠모 린 Cover", 240L, "none", NOW), List.of(member, other))
                 .eligible())
-        .isFalse();
+        .isTrue();
     var collision = new CoverPublicationRules.Member(new UUID(0, 3), 0, List.of("Aokumo Rin"));
     assertThat(
             decide(video("노래 / Aokumo Rin Cover", 240L, "none", NOW), List.of(member, collision))
