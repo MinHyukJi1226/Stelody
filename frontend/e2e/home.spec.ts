@@ -353,15 +353,15 @@ test('홈의 곡·플레이리스트는 가로 스크롤과 화살표 위치를 
     }
     for (let index = 1; index <= 3; index++) {
       await scroller.hover()
-      const width = await scroller.evaluate((element) => element.clientWidth)
+      const width = await scroller.evaluate(
+        (element) =>
+          element.clientWidth +
+          Number((element as HTMLElement).dataset.gap ?? 0),
+      )
       await page.mouse.wheel(width, 0)
-      await expect
-        .poll(() =>
-          scroller.evaluate((element) =>
-            Math.round(element.scrollLeft / element.clientWidth),
-          ),
-        )
-        .toBe(index)
+      await expect(
+        section.getByText(new RegExp(`${name} ${index + 1} /`)),
+      ).toBeVisible()
       await expect(
         section.getByRole('link', {
           name:
@@ -374,21 +374,9 @@ test('홈의 곡·플레이리스트는 가로 스크롤과 화살표 위치를 
     }
     await expect(next).toHaveCount(0)
     await previous.click()
-    await expect
-      .poll(() =>
-        scroller.evaluate((element) =>
-          Math.round(element.scrollLeft / element.clientWidth),
-        ),
-      )
-      .toBe(2)
+    await expect(section.getByText(new RegExp(`${name} 3 /`))).toBeVisible()
     await next.click()
-    await expect
-      .poll(() =>
-        scroller.evaluate((element) =>
-          Math.round(element.scrollLeft / element.clientWidth),
-        ),
-      )
-      .toBe(3)
+    await expect(section.getByText(new RegExp(`${name} 4 /`))).toBeVisible()
     await expect(next).toHaveCount(0)
   }
   expect(reads.playlists).toEqual([null, 'later-playlists'])

@@ -1,9 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useMediaQuery } from '@/shared/lib/use-media-query'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { Song } from '@/features/songs/api'
 import { Button } from '@/shared/ui/button'
 import { HomeSongGrid } from './home-song-grid'
 
-const pageSize = 6
 const arrowPosition =
   'absolute top-1/2 -translate-y-1/2 rounded-full shadow-md lg:top-[calc((100cqw-160px)*0.046875)]'
 
@@ -14,11 +20,16 @@ export function HomeSongCarousel({
   songs: readonly Song[]
   label: string
 }) {
+  const desktop = useMediaQuery('(min-width:1024px)')
+  const pageSize = 6
   return (
     <HomeCarousel
+      key={String(desktop)}
       label={label}
       layout="home"
       scrollable
+      itemsPerPage={desktop ? pageSize : undefined}
+      itemCount={songs.length}
       pages={Array.from(
         { length: Math.ceil(songs.length / pageSize) },
         (_, index) => (
@@ -44,6 +55,8 @@ export function HomeCarousel({
   onPageChange,
   scrollable = false,
   lastPageFull = true,
+  itemsPerPage,
+  itemCount,
 }: {
   pages: ReactNode[]
   label: string
@@ -56,6 +69,8 @@ export function HomeCarousel({
   onPageChange?: (page: number) => void
   scrollable?: boolean
   lastPageFull?: boolean
+  itemsPerPage?: number | undefined
+  itemCount?: number
 }) {
   const [page, setPage] = useState(0)
   const [navigating, setNavigating] = useState(false)
@@ -64,8 +79,61 @@ export function HomeCarousel({
   const scrollTarget = useRef<number | null>(null)
   const pageCount = pages.length
   const currentPage = Math.min(page, Math.max(0, pageCount - 1))
-  function changePage(next: number) {
-    if (scrollable) scrollTarget.current = next
+  const continuous =
+    scrollable && itemsPerPage !== undefined && itemCount !== undefined
+  const offset = useCallback(
+    (element: HTMLDivElement, target: number) => {
+      const gap = continuous ? Number(element.dataset.gap ?? 0) : 0
+      return Math.min(
+        Math.max(0, continuous ? target : target * (element.clientWidth + gap)),
+        Math.max(0, element.scrollWidth - element.clientWidth),
+      )
+    },
+    [continuous],
+  )
+  function updateVisibleItems(element: HTMLDivElement) {
+    if (!continuous) return
+    const bounds = element.getBoundingClientRect()
+    element.querySelectorAll<HTMLElement>('article').forEach((item) => {
+      const box = item.getBoundingClientRect()
+      const hidden = box.left < bounds.left - 1 || box.right > bounds.right + 1
+      item.inert = hidden
+      item.setAttribute('aria-hidden', String(hidden))
+    })
+  }
+  useLayoutEffect(() => {
+    const element = viewport.current
+    if (!continuous || !element) return
+    const measure = () => {
+      const grid = element.querySelector<HTMLElement>(
+        '[data-carousel-content] > div',
+      )
+      const gap = grid ? parseFloat(getComputedStyle(grid).columnGap) || 0 : 0
+      element.dataset.gap = String(gap)
+      element.style.setProperty('--carousel-width', `${element.clientWidth}px`)
+      element.style.setProperty('--carousel-gap', `${gap}px`)
+      updateVisibleItems(element)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
+  function changePage(next: number, fromScroll = false) {
+    if (scrollable) {
+      const element = viewport.current
+      scrollTarget.current =
+        continuous && element
+          ? fromScroll
+            ? Math.min(
+                element.scrollLeft,
+                next * (element.clientWidth + Number(element.dataset.gap ?? 0)),
+              )
+            : (scrollTarget.current ?? element.scrollLeft) +
+              Math.sign(next - currentPage) *
+                (element.clientWidth + Number(element.dataset.gap ?? 0))
+          : next
+    }
     setPage(next)
     onPageChange?.(next)
   }
@@ -73,17 +141,19 @@ export function HomeCarousel({
     const element = viewport.current
     const target = scrollTarget.current
     if (!scrollable || !element || target === null) return
-    if (Math.abs(element.scrollLeft - target * element.clientWidth) <= 1) {
+    const left = offset(element, target)
+    if (continuous) scrollTarget.current = left
+    if (Math.abs(element.scrollLeft - left) <= 1) {
       scrollTarget.current = null
       return
     }
     element.scrollTo({
-      left: target * element.clientWidth,
+      left,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? 'instant'
         : 'smooth',
     })
-  }, [currentPage, pageCount, scrollable])
+  }, [currentPage, pageCount, scrollable, itemCount, continuous, offset])
 
   const position =
     layout === 'home'
@@ -96,13 +166,13 @@ export function HomeCarousel({
           ? 'absolute top-1/2 -translate-y-1/2 rounded-full shadow-md lg:top-[calc((100cqw-160px)/12)]'
           : arrowPosition
 
-  async function nextPage(targetPage = currentPage + 1) {
+  async function nextPage(targetPage = currentPage + 1, fromScroll = false) {
     if (navigationPending.current || (loadingMore && !scrollable)) return
     if (onBeforeNext) {
       navigationPending.current = true
       setNavigating(true)
       try {
-        if (await onBeforeNext(targetPage)) changePage(targetPage)
+        if (await onBeforeNext(targetPage)) changePage(targetPage, fromScroll)
       } finally {
         navigationPending.current = false
         setNavigating(false)
@@ -119,7 +189,7 @@ export function HomeCarousel({
         ref={viewport}
         className={
           scrollable
-            ? 'overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+            ? `overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden${continuous ? ' [&_article]:snap-start' : ''}`
             : 'overflow-hidden'
         }
         tabIndex={scrollable ? 0 : undefined}
@@ -143,24 +213,38 @@ export function HomeCarousel({
           scrollable
             ? (event) => {
                 const element = event.currentTarget
+                updateVisibleItems(element)
                 if (scrollTarget.current !== null) {
                   if (
                     Math.abs(
                       element.scrollLeft -
-                        scrollTarget.current * element.clientWidth,
+                        offset(element, scrollTarget.current),
                     ) <= 1
                   )
                     scrollTarget.current = null
                   else return
                 }
-                const next = Math.round(
-                  element.scrollLeft / element.clientWidth,
-                )
+                const next =
+                  continuous &&
+                  !hasMore &&
+                  element.scrollLeft >=
+                    element.scrollWidth - element.clientWidth - 1
+                    ? pageCount - 1
+                    : continuous
+                      ? Math.max(
+                          0,
+                          Math.ceil(
+                            (element.scrollLeft - 1) /
+                              (element.clientWidth +
+                                Number(element.dataset.gap ?? 0)),
+                          ),
+                        )
+                      : Math.round(element.scrollLeft / element.clientWidth)
                 if (
                   next >= pageCount ||
                   (next === pageCount - 1 && hasMore && !lastPageFull)
                 ) {
-                  void nextPage(next)
+                  void nextPage(next, true)
                   return
                 }
                 if (next !== currentPage) {
@@ -182,11 +266,28 @@ export function HomeCarousel({
           {pages.map((content, index) => (
             <div
               key={index}
-              className={`w-full min-w-0 shrink-0${scrollable ? ' snap-start' : ''}`}
-              inert={index !== currentPage}
-              aria-hidden={index !== currentPage}
+              className={`w-full min-w-0 shrink-0${scrollable ? ' snap-start' : ''}${continuous ? ' overflow-clip' : ''}`}
+              style={
+                continuous
+                  ? {
+                      width:
+                        !hasMore && index === pageCount - 1
+                          ? `calc((var(--carousel-width) + var(--carousel-gap)) * ${(((itemCount! - 1) % itemsPerPage!) + 1) / itemsPerPage!} - var(--carousel-gap))`
+                          : 'calc(var(--carousel-width) + var(--carousel-gap))',
+                    }
+                  : undefined
+              }
+              inert={!continuous && index !== currentPage}
+              aria-hidden={continuous ? undefined : index !== currentPage}
             >
-              {content}
+              <div
+                data-carousel-content
+                style={
+                  continuous ? { width: 'var(--carousel-width)' } : undefined
+                }
+              >
+                {content}
+              </div>
             </div>
           ))}
           {scrollable && hasMore && (

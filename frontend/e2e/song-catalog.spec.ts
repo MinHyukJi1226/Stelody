@@ -310,10 +310,20 @@ test('다음 화면을 미리 받는 중에도 받은 곡은 넘길 수 있고 �
     })
     const size = page.viewportSize()!.width >= 1024 ? 6 : 2
     const start = size === 6 ? 1 : 6
-    const width = await scroller.evaluate((el) => el.clientWidth)
+    const width = await scroller.evaluate(
+      (el) => el.clientWidth + Number((el as HTMLElement).dataset.gap ?? 0),
+    )
     await scroller.hover()
     await page.mouse.wheel(width * start, 0)
     await expect.poll(() => calls).toBe(1)
+    await expect
+      .poll(() =>
+        scroller.evaluate(
+          (el, target) => Math.abs(el.scrollLeft - target),
+          width * start,
+        ),
+      )
+      .toBeLessThan(1)
     const next = section.getByRole('button', {
       name: '커버 다음 곡 보기',
       exact: true,
@@ -380,11 +390,13 @@ test('각 섹션은 가로 스크롤로 추가 곡을 불러오고 화살표 이
   const pageSize = page.viewportSize()!.width >= 1024 ? 6 : 2
   for (let index = 1; index < Math.ceil(8 / pageSize); index++) {
     await scroller.hover()
-    const width = await scroller.evaluate((el) => el.clientWidth)
+    const width = await scroller.evaluate(
+      (el) => el.clientWidth + Number((el as HTMLElement).dataset.gap ?? 0),
+    )
     await page.mouse.wheel(width, 0)
     await expect(
       section.getByRole('heading', {
-        name: `테스트 노래 ${index * pageSize + 1}`,
+        name: `테스트 노래 ${Math.min(index * pageSize, 40 - pageSize) + 1}`,
         exact: true,
       }),
     ).toBeVisible()
@@ -393,6 +405,13 @@ test('각 섹션은 가로 스크롤로 추가 곡을 불러오고 화살표 이
   await expect(
     section.getByRole('button', { name: '커버 다음 곡 보기', exact: true }),
   ).toHaveCount(0)
+  await expect
+    .poll(() =>
+      scroller.evaluate((el) =>
+        Math.abs(el.scrollLeft - (el.scrollWidth - el.clientWidth)),
+      ),
+    )
+    .toBeLessThan(1)
   await section
     .getByRole('button', { name: '커버 이전 곡 보기', exact: true })
     .click()
@@ -496,7 +515,7 @@ test('섹션을 펼치면 전체 곡을 조회하고 오류 후 재개하며 접
       .click()
     await expect(
       section.getByRole('heading', {
-        name: `테스트 노래 ${index * pageSize + 1}`,
+        name: `테스트 노래 ${Math.min(index * pageSize, 40 - pageSize) + 1}`,
         exact: true,
       }),
     ).toBeVisible()
@@ -677,7 +696,7 @@ test('각 섹션은 자기 커서만 사용하며 분류 목록과 곡의 추가
   expect(calls).toHaveLength(1)
 })
 
-test('추가 조회 경계에서도 한 번 클릭으로 다음 줄을 채워 이동하고 마지막에만 남은 곡을 표시한다', async ({
+test('추가 조회 경계와 마지막 구간에서도 한 줄을 채우고 이전 구간으로 돌아간다', async ({
   page,
 }, info) => {
   for (const width of info.project.name === 'desktop' ? [768, 1440] : [390]) {
@@ -718,13 +737,11 @@ test('추가 조회 경계에서도 한 번 클릭으로 다음 줄을 채워 �
       await next.click()
       await expect(
         section.getByRole('heading', {
-          name: `테스트 노래 ${index * pageSize + 1}`,
+          name: `테스트 노래 ${Math.min(index * pageSize, 40 - pageSize) + 1}`,
           exact: true,
         }),
       ).toBeVisible()
-      await expect(section.getByRole('article')).toHaveCount(
-        Math.min(pageSize, 40 - index * pageSize),
-      )
+      await expect(section.getByRole('article')).toHaveCount(pageSize)
     }
     await expect(next).toHaveCount(0)
     expect(cursors).toEqual(['COVER-next', 'COVER-last'])
