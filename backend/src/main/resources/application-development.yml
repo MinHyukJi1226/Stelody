@@ -18,6 +18,7 @@ stelody:
   milestones:
     enabled: true
   statistics:
+    snapshot-mode: true
     trending-enabled: true
     trending-policy-allowed: true
   collector:

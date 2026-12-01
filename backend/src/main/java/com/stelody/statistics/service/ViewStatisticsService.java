@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ public class ViewStatisticsService {
   private final Clock clock;
   private final LatestVideoViews latest;
   private final boolean trendingEnabled, policyAllowed;
+  private final boolean developmentSnapshot;
 
   public ViewStatisticsService(
       SongRepository songs,
@@ -31,13 +33,19 @@ public class ViewStatisticsService {
       Clock clock,
       LatestVideoViews latest,
       @Value("${stelody.statistics.trending-enabled:false}") boolean trendingEnabled,
-      @Value("${stelody.statistics.trending-policy-allowed:false}") boolean policyAllowed) {
+      @Value("${stelody.statistics.trending-policy-allowed:false}") boolean policyAllowed,
+      @Value("${stelody.statistics.snapshot-mode:false}") boolean snapshotMode,
+      Environment environment) {
     this.songs = songs;
     this.queries = queries;
     this.clock = clock;
     this.latest = latest;
     this.trendingEnabled = trendingEnabled;
     this.policyAllowed = policyAllowed;
+    this.developmentSnapshot =
+        snapshotMode
+            && environment.matchesProfiles("development")
+            && !environment.matchesProfiles("prod", "render");
   }
 
   public Views views(UUID id, int days) {
@@ -80,7 +88,8 @@ public class ViewStatisticsService {
     var publication = queries.publication();
     if (publication.id() == null || !publication.successful()) return empty("PENDING", null, null);
     Instant reference = publication.referenceAt(), now = clock.instant();
-    if (reference.isAfter(now) || reference.isBefore(now.minusSeconds(3600)))
+    if (reference.isAfter(now)
+        || (!developmentSnapshot && reference.isBefore(now.minusSeconds(3600))))
       return empty("STALE", publication.id(), reference);
     var growth = queries.rising(publication.id(), reference, size);
     var rows =
