@@ -27,6 +27,16 @@ class SecurityConfigurationTest {
   @Autowired MockMvc mvc;
 
   @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.stelody.milestone.SongMilestoneService songMilestones;
+
+  @Test
+  void songMilestoneHistoryIsPublicAndNotCached() throws Exception {
+    mvc.perform(get("/api/v1/songs/00000000-0000-0000-0000-000000000001/milestones"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"));
+  }
+
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
   com.stelody.auth.service.PersistentLoginService persistent;
 
   @org.springframework.test.context.bean.override.mockito.MockitoBean

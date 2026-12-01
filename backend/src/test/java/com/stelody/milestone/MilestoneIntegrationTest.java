@@ -231,11 +231,11 @@ class MilestoneIntegrationTest {
   }
 
   @Test
-  void eventsAreLimitedToTenAndTwentyFourHoursAndCleanupRebaselinesOldState() {
+  void historyKeepsAllCrossedStepsForThirtySixMonthsWhileHomepageUsesTwentyFourHours() {
     seed(1);
     observe(1, 90_000, NOW.minusSeconds(200));
     observe(1, 2_000_000, NOW.minusSeconds(100));
-    assertThat(events()).isEqualTo(10);
+    assertThat(events()).isEqualTo(20);
     assertThat(service.feed().achievements())
         .extracting(MilestoneDtos.Achievement::target)
         .containsExactly(2_000_000L);
@@ -245,6 +245,10 @@ class MilestoneIntegrationTest {
         "UPDATE app.view_milestone_state SET observed_at=observed_at-interval '31 days'");
     repo.cleanup(NOW);
     observe(1, 3_000_000, NOW);
+    assertThat(events()).isEqualTo(20); // Rebaseline does not invent new historical steps.
+    writer.execute(
+        "UPDATE app.view_milestone_event SET detected_at=detected_at-interval '37 months'");
+    repo.cleanup(NOW);
     assertThat(events()).isZero();
   }
 
@@ -266,6 +270,85 @@ class MilestoneIntegrationTest {
             song(3));
     assertThat(achievements.getFirst().target()).isEqualTo(400_000);
     assertThat(achievements.getFirst().detectedAt()).isEqualTo(NOW);
+  }
+
+  @Test
+  void songHistoryPagesAllStepsWithoutInventingDatesOrExposingOtherSongs() throws Exception {
+    seed(1);
+    seed(2);
+    observe(1, 90_000, NOW.minusSeconds(200));
+    observe(1, 350_000, NOW.minusSeconds(100));
+    observe(2, 90_000, NOW.minusSeconds(200));
+    observe(2, 500_000, NOW.minusSeconds(100));
+    var result =
+        mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("size", "2"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.retentionMonths").value(36))
+            .andExpect(jsonPath("$.items[0].target").value(300_000))
+            .andExpect(jsonPath("$.items[1].target").value(200_000))
+            .andExpect(jsonPath("$.items[0].detectedAt").value(NOW.minusSeconds(100).toString()))
+            .andExpect(jsonPath("$.hasNext").value(true))
+            .andReturn();
+    String cursor =
+        mapper.readTree(result.getResponse().getContentAsString()).path("nextCursor").asText();
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("cursor", cursor))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].target").value(100_000))
+        .andExpect(jsonPath("$.hasNext").value(false))
+        .andExpect(jsonPath("$.nextCursor").isEmpty());
+    mvc.perform(get("/api/v1/songs/" + song(2) + "/milestones").param("cursor", cursor))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_MILESTONE_QUERY"));
+    UUID replacement = UUID.randomUUID();
+    writer.update(
+        "INSERT INTO app.video(id,song_id,youtube_id,video_kind,availability,source_title,published_at) VALUES(?,?,'HistoryNew1','OFFICIAL_COVER','PUBLIC','test',?)",
+        replacement,
+        song(1),
+        ts(NOW.minusSeconds(86400)));
+    writer.update(
+        "UPDATE app.song_entry SET representative_video_id=? WHERE id=?", replacement, song(1));
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("cursor", cursor))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("MILESTONE_VIDEO_CHANGED"));
+  }
+
+  @Test
+  void historyFiltersExpiredAndFutureEventsEvenBeforeCleanupAndKeepsBoundary() throws Exception {
+    seed(1);
+    var cutoff = MilestonePolicy.historyCutoff(NOW);
+    writer.update(
+        "INSERT INTO app.view_milestone_event(video_id,target,detected_at) VALUES(?,100000,?),(?,200000,?),(?,300000,?)",
+        video(1),
+        ts(cutoff.minusSeconds(1)),
+        video(1),
+        ts(cutoff),
+        video(1),
+        ts(NOW.plusSeconds(1)));
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].target").value(200_000));
+    repo.cleanup(NOW);
+    assertThat(events()).isEqualTo(2);
+  }
+
+  @Test
+  void historyEmptyAndInvalidAndHiddenAreDifferentResults() throws Exception {
+    seed(1);
+    observe(1, 1_000_000, NOW); // First observation is a baseline, not a million-view event.
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    for (String size : List.of("0", "101", "text"))
+      mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("size", size))
+          .andExpect(status().isBadRequest());
+    for (String cursor : List.of("", "bad-cursor", "x".repeat(257)))
+      mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("cursor", cursor))
+          .andExpect(status().isBadRequest());
+    writer.update("UPDATE app.song_entry SET visibility='HIDDEN' WHERE id=?", song(1));
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones")).andExpect(status().isNotFound());
   }
 
   @Test
