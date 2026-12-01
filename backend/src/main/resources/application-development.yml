@@ -1,0 +1,56 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:15432/stelody_development
+    username: stelody_app
+    password: development-only-runtime
+  flyway:
+    user: stelody_migrator
+    password: development-only-migrator
+    placeholders:
+      runtimeRole: stelody_app
+
+server:
+  address: 127.0.0.1
+  port: 8080
+
+stelody:
+  # Read copied development observations; collectors remain disabled below.
+  milestones:
+    enabled: true
+  statistics:
+    trending-enabled: true
+    trending-policy-allowed: true
+  collector:
+    enabled: false
+    scheduled-enabled: false
+    push:
+      enabled: false
+  collection:
+    retry-enabled: false
+  cover-publication:
+    policy-allowed: false
+  special-review:
+    enabled: false
+    policy-allowed: false
+  withdrawal-journal:
+    enabled: false
+  export:
+    enabled: false
+    worker-enabled: false
+    redirect-uri: http://localhost:5173/api/v1/me/youtube/callback
+    local-redirect-uri: http://localhost:5173/api/v1/me/youtube/callback/local
+    frontend-origin: ""
+  auth:
+    google:
+      redirect-uri: http://localhost:5173/api/v1/auth/callback/google
+      local-redirect-uri: http://localhost:5173/api/v1/auth/callback/google
+    reauthentication:
+      redirect-uri: http://localhost:5173/api/v1/auth/callback/google-reauthentication
+      local-redirect-uri: http://localhost:5173/api/v1/auth/callback/google-reauthentication-local
+      frontend-origin: http://localhost:5173
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

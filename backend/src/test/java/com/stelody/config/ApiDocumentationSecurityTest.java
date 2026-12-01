@@ -137,3 +137,33 @@ class DisabledApiDocumentationSecurityTest extends DocumentationSecurityFixture 
     closed();
   }
 }
+
+@ActiveProfiles("development")
+class DevelopmentProfileApiDocumentationSecurityTest extends DocumentationSecurityFixture {
+  @Test
+  void dedicatedDevelopmentProfileAllowsReadsButDeniesMutations() throws Exception {
+    readable();
+  }
+
+  @Test
+  void dedicatedDevelopmentProfileRegistersContractCustomizations() {
+    new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+        .withUserConfiguration(ApiDocumentationConfiguration.class)
+        .withPropertyValues("spring.profiles.active=development")
+        .run(
+            context -> {
+              org.assertj.core.api.Assertions.assertThat(context).hasBean("stelodyOpenApi");
+              org.assertj.core.api.Assertions.assertThat(context).hasBean("apiContract");
+            });
+  }
+}
+
+@ActiveProfiles("development")
+@TestPropertySource(
+    properties = {"springdoc.api-docs.enabled=false", "springdoc.swagger-ui.enabled=true"})
+class DisabledDevelopmentProfileApiDocumentationSecurityTest extends DocumentationSecurityFixture {
+  @Test
+  void disabledDevelopmentSpecificationAlsoClosesUi() throws Exception {
+    closed();
+  }
+}

@@ -18,7 +18,8 @@ public class ApiDocumentationSecurity {
   @Order(0)
   SecurityFilterChain documentationSecurity(
       HttpSecurity http, Environment env, ApiProblems problems) throws Exception {
-    boolean documentationProfile = env.acceptsProfiles(Profiles.of("local | test | prod"));
+    boolean documentationProfile =
+        env.acceptsProfiles(Profiles.of("local | development | test | prod"));
     boolean specification =
         documentationProfile && env.getProperty("springdoc.api-docs.enabled", Boolean.class, false);
     boolean ui =
