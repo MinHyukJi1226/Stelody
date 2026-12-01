@@ -71,6 +71,24 @@ public final class StatisticsDtos {
       Instant startObservedAt,
       Instant endObservedAt) {}
 
+  @Schema(requiredProperties = {"song"})
+  public record PublicRisingItem(SongDtos.Card song) {}
+
+  @Schema(requiredProperties = {"status", "publicationId", "referenceAt", "items"})
+  public record PublicTrending(
+      String status,
+      @Schema(nullable = true) UUID publicationId,
+      @Schema(nullable = true) Instant referenceAt,
+      List<PublicRisingItem> items) {
+    public static PublicTrending from(Trending value) {
+      return new PublicTrending(
+          value.status(),
+          value.publicationId(),
+          value.referenceAt(),
+          value.items().stream().map(item -> new PublicRisingItem(item.song())).toList());
+    }
+  }
+
   @Schema(
       requiredProperties = {
         "status",
