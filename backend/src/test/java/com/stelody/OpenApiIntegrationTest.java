@@ -52,14 +52,30 @@ class OpenApiIntegrationTest {
   }
 
   @Test
-  void latestDetailViewsDocumentAdaptiveObservationsAndStablePublication() throws Exception {
+  void currentCountsRemainWhileHistoryAndGrowthMetricsAreRemoved() throws Exception {
     var api = contract();
-    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}/get/description").asText())
-        .contains("추가 수집", "커서");
-    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}~1views/get/description").asText())
-        .contains("Asia/Seoul", "publicationId", "null");
-    assertThat(api.at("/paths/~1api~1v1~1songs~1milestones/get/description").asText())
-        .contains("최신 실제 관측값");
+    assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isFalse();
+    var schemas = api.at("/components/schemas");
+    var card = schemas.path("com.stelody.song.dto.SongDtos.Card").path("properties");
+    assertThat(card.has("viewCount")).isTrue();
+    assertThat(card.has("viewsObservedAt")).isTrue();
+    var approaching =
+        schemas.path("com.stelody.milestone.MilestoneDtos.Approaching").path("properties");
+    assertThat(approaching.has("target")).isTrue();
+    assertThat(approaching.has("viewCount")).isTrue();
+    assertThat(
+            schemas
+                .path("com.stelody.milestone.MilestoneDtos.Achievement")
+                .path("properties")
+                .has("target"))
+        .isTrue();
+    var rising =
+        schemas
+            .path("com.stelody.statistics.dto.StatisticsDtos.PublicRisingItem")
+            .path("properties");
+    assertThat(rising.has("song")).isTrue();
+    assertThat(rising.has("increase")).isFalse();
+    assertThat(rising.has("rank")).isFalse();
   }
 
   @Test
@@ -78,7 +94,7 @@ class OpenApiIntegrationTest {
     assertThat(operation.path("security").isEmpty()).isTrue();
     assertThat(operation.path("description").asText()).contains("404", "song.id", "11자");
     assertThat(api.path("paths").has("/api/v1/songs/{id}")).isTrue();
-    assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isTrue();
+    assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isFalse();
     assertThat(
             api.path("components")
                 .path("schemas")
@@ -1047,14 +1063,15 @@ class OpenApiIntegrationTest {
     assertThat(schemas.path("com.stelody.song.dto.SongDtos.Page").path("required").toString())
         .contains("items", "nextCursor", "hasNext", "totalCount");
     var card = schemas.path("com.stelody.song.dto.SongDtos.Card").path("properties");
-    assertThat(card.path("viewCount").path("type").toString()).contains("integer", "null");
+    assertThat(card.has("viewCount")).isTrue();
+    assertThat(card.has("viewsObservedAt")).isTrue();
     assertThat(card.path("work").path("anyOf").toString()).contains("SongDtos.Work", "null");
     assertThat(card.path("work").has("$ref")).isFalse();
     var audit = schemas.path("com.stelody.admin.dto.CatalogAdminDtos.Audit").path("properties");
     assertThat(audit.path("before").path("type").toString()).contains("object", "array", "null");
     assertThat(audit.path("after").path("type").toString()).contains("object", "array", "null");
     assertThat(schemas.path("com.stelody.song.dto.SongDtos.Card").path("required").toString())
-        .contains("id", "title", "work", "viewCount");
+        .contains("id", "title", "work", "viewCount", "viewsObservedAt");
     var input = schemas.path("com.stelody.export.dto.ExportDtos.Create");
     assertThat(input.path("required").toString()).contains("requestId", "version");
     assertThat(input.path("properties").path("requestId").path("format").asText())

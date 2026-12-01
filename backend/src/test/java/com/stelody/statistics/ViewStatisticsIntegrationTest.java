@@ -64,6 +64,7 @@ class ViewStatisticsIntegrationTest {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired com.stelody.statistics.service.ViewStatisticsService statistics;
   @Autowired ObjectMapper mapper;
   @Autowired JdbcTemplate runtime;
   JdbcTemplate writer;
@@ -139,12 +140,29 @@ class ViewStatisticsIntegrationTest {
   }
 
   JsonNode request(String path) throws Exception {
-    var result =
-        mvc.perform(get(path))
-            .andExpect(status().isOk())
-            .andExpect(header().string("Cache-Control", "no-store"))
-            .andReturn();
-    return mapper.readTree(result.getResponse().getContentAsString());
+    if (path.contains("/views")) {
+      var id = UUID.fromString(path.split("/")[4]);
+      int days = path.contains("days=30") ? 30 : 7;
+      return mapper.valueToTree(statistics.views(id, days));
+    }
+    int size = path.contains("size=1") ? 1 : 20;
+    return mapper.valueToTree(statistics.trending(size));
+  }
+
+  @Test
+  void publicApiKeepsTrendingSongsWithoutMetricsAndRemovesViewHistory() throws Exception {
+    song(1, "2020-01-01T00:00:00Z");
+    latest(1, 200, NOW);
+    sample(1, 100, NOW.minusSeconds(86400));
+    mvc.perform(get("/api/v1/songs/trending"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].song.id").value(id(101).toString()))
+        .andExpect(jsonPath("$.items[0].rank").doesNotExist())
+        .andExpect(jsonPath("$.items[0].increase").doesNotExist())
+        .andExpect(jsonPath("$.items[0].startViewCount").doesNotExist())
+        .andExpect(jsonPath("$.items[0].endViewCount").doesNotExist())
+        .andExpect(jsonPath("$.items[0].song.viewCount").value(200));
+    mvc.perform(get("/api/v1/songs/" + id(101) + "/views")).andExpect(status().isNotFound());
   }
 
   @Test
@@ -234,9 +252,9 @@ class ViewStatisticsIntegrationTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"0", "8", "31", "text"})
-  void invalidChartPeriodIsBadRequest(String days) throws Exception {
+  void removedChartEndpointDoesNotAcceptPeriods(String days) throws Exception {
     mvc.perform(get("/api/v1/songs/" + id(101) + "/views").param("days", days))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isNotFound());
   }
 
   @Test
