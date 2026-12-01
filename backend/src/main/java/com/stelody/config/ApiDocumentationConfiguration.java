@@ -18,7 +18,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.*;
 
 @Configuration
-@Profile("local | test | prod")
+@Profile("local | development | test | prod")
 public class ApiDocumentationConfiguration {
   @Bean
   OpenAPI stelodyOpenApi() {
