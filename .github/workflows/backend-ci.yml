@@ -2,7 +2,7 @@ name: Backend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
@@ -148,6 +148,7 @@ jobs:
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           IMAGE_RESULT: ${{ needs.publish-image.result }}
           CI_EVENT: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
         run: |
           test "$CHANGES_RESULT" = success
           if [ "$BACKEND_REQUIRED" = true ]; then
@@ -162,7 +163,7 @@ jobs:
             test "$FRONTEND_REQUIRED" = false
             test "$FRONTEND_RESULT" = skipped
           fi
-          if [ "$CI_EVENT" = push ]; then
+          if [ "$CI_EVENT" = push ] && [ "$CI_REF" = refs/heads/main ]; then
             test "$IMAGE_RESULT" = success
           else
             test "$IMAGE_RESULT" = skipped
