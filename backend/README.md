@@ -245,6 +245,8 @@ docker build --platform linux/amd64 -f backend/Dockerfile.render \
   --build-arg RENDER_GIT_COMMIT=local -t stelody-render-pull:local .
 ```
 
+런타임 이미지는 Ubuntu 패키지 저장소 대신 공식 `age` v1.2.1 정적 배포본을 사용합니다. amd64·arm64별 SHA-256을 Dockerfile에 고정해 검증하고 `/usr/bin/age`와 `/usr/bin/age-keygen`에 설치합니다. 다운로드 또는 무결성 검사 실패 시 빌드를 중단합니다.
+
 [render.env.example](../infra/deploy/render.env.example)을 참고해 실제 값을 Render Environment에 넣습니다. `DB_CA_CERTIFICATE_BASE64`는 공개 CA이며 시작 스크립트가 `/tmp/stelody-db-ca.crt`로 준비합니다. 웹·수집 JDBC URL의 `sslrootcert`도 같은 경로여야 합니다. 예시로 기존 운영 설정을 통째로 덮어쓰지 않습니다.
 
 Google에는 실제 HTTPS 주소의 `/api/v1/auth/callback/google`, `/api/v1/me/youtube/callback`을 등록합니다. 명시한 `GOOGLE_REDIRECT_URI`, `YOUTUBE_EXPORT_REDIRECT_URI`와 일치해야 합니다. render 기본값은 `RENDER_EXTERNAL_URL`을 사용합니다.
