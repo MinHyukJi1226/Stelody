@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, makeSong, emptyPage } from './fixtures'
-import { detail, makeViews, song } from './song-detail-fixtures'
+import { detail, song } from './song-detail-fixtures'
 import type { FavoriteItem } from '../src/features/favorites/api'
 
 const user = {
@@ -89,9 +89,6 @@ async function mockFavorites(page: Page, initial: FavoriteItem[] = []) {
   )
   await page.route(`**/api/v1/songs/${song.id}`, (route) =>
     route.fulfill({ json: detail }),
-  )
-  await page.route(`**/api/v1/songs/${song.id}/views?*`, (route) =>
-    route.fulfill({ json: makeViews() }),
   )
   return {
     writes,

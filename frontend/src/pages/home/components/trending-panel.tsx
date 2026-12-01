@@ -9,7 +9,6 @@ import { trendingOptions } from '../home-api'
 import { HomeSection } from './home-section'
 import { HomeScrollingText } from './home-scrolling-text'
 
-const number = new Intl.NumberFormat('ko-KR')
 const grid = 'grid grid-cols-2 gap-x-4 gap-y-3 md:gap-x-8 md:gap-y-5'
 
 export function TrendingPanel() {
@@ -21,7 +20,6 @@ export function TrendingPanel() {
 
   return (
     <HomeSection title="현재 인기 급상승 중인 곡" loading={query.isPending}>
-      <p className="-mt-3 text-xs text-muted">최근 24시간 조회수 증가량</p>
       {query.isPending ? (
         <div role="status" aria-label="급상승 곡 불러오는 중" className={grid}>
           {Array.from({ length: 10 }, (_, index) => (
@@ -49,10 +47,10 @@ export function TrendingPanel() {
         <p className="text-sm text-muted">급상승 집계를 기다리고 있습니다.</p>
       ) : items.length ? (
         <ol className={grid}>
-          {items.flatMap(({ song, rank, increase }) =>
+          {items.flatMap(({ song }) =>
             song
               ? [
-                  <li key={song.id} value={rank} className="min-w-0">
+                  <li key={song.id} className="min-w-0">
                     <Link
                       to={songPath(song)}
                       className="grid min-h-[72px] min-w-0 content-start gap-2 rounded-lg md:min-h-14 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4"
@@ -71,9 +69,6 @@ export function TrendingPanel() {
                             {participantLabel(song, members)}
                           </HomeScrollingText>
                         </span>
-                      </span>
-                      <span className="justify-self-end text-xs whitespace-nowrap text-green">
-                        +{number.format(increase)}회
                       </span>
                     </Link>
                   </li>,

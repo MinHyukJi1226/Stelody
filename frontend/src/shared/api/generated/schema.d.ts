@@ -1674,7 +1674,7 @@ export interface paths {
     }
     /**
      * 조회수 임박·달성 소식
-     * @description 10만 회부터 10만 회 간격의 목표입니다. approaching은 다음 목표까지 5000회 이하로 남은 공개 대표 영상이며 남은 횟수·곡 ID 순입니다. achievements는 감지 후 24시간 이내 달성 소식입니다. 곡별 가장 최근 달성 한 건을 남기고, 감지 시각이 같으면 가장 높은 목표를 선택합니다. 곡별로 합친 뒤 감지 시각·목표 내림차순으로 최신 10곡을 제공합니다. 최초 관측은 기준점만 만들고 과거 달성은 생성하지 않습니다. 조회수 감소 후 같은 목표를 다시 넘겨도 중복 생성하지 않습니다. 30일간 관측이 없으면 기준점을 폐기하고 다음 관측을 새 기준점으로 사용합니다. 비공개·이용 불가·숨김·대표 영상 교체·수집 제외 채널은 소식에서 제외합니다. 최대 2시간 이내 실제 관측만 제공합니다. DISABLED는 기능 비활성, PENDING은 유효한 관측 없음, READY는 조회 가능 상태이며 두 배열이 비어 있을 수 있습니다. detectedAt은 실제 달성 시각이 아닌 서버 확인 시각입니다. 예상 도달 시각은 내부 조회 주기 조절에만 사용하며 사용자에게 확정 시각으로 제공하지 않습니다. 추가 조회는 임박 영상만 1·10·60분으로 조절하며 API 장애·한도·서버 휴면·유튜브 집계 지연에 따라 늦어질 수 있습니다. 읽기 전용이며 이 GET 요청으로 외부 조회·수집을 실행하지 않습니다. 기존 곡 카드의 viewCount는 정각 수집 기준이고 approaching.viewCount·observedAt은 별도의 최신 확인값입니다.
+     * @description 10만 회부터 10만 회 간격의 목표입니다. approaching은 목표 target·현재 조회수 viewCount·확인 시각 observedAt을 제공합니다. 다음 목표까지 5000회 이하로 남은 공개 대표 영상이며 남은 횟수·곡 ID 순입니다. achievements는 감지 후 24시간 이내 달성 소식입니다. 곡별 가장 최근 달성 한 건을 남기고, 감지 시각이 같으면 가장 높은 목표를 선택합니다. 곡별로 합친 뒤 감지 시각·목표 내림차순으로 최신 10곡을 제공합니다. 최초 관측은 기준점만 만들고 과거 달성은 생성하지 않습니다. 조회수 감소 후 같은 목표를 다시 넘겨도 중복 생성하지 않습니다. 30일간 관측이 없으면 기준점을 폐기하고 다음 관측을 새 기준점으로 사용합니다. 비공개·이용 불가·숨김·대표 영상 교체·채널 연결 여부와 무관하게 소식에 포함합니다. 최대 2시간 이내 실제 관측만 제공합니다. DISABLED는 기능 비활성, PENDING은 유효한 관측 없음, READY는 조회 가능 상태이며 두 배열이 비어 있을 수 있습니다. detectedAt은 실제 달성 시각이 아닌 서버 확인 시각입니다. 예상 도달 시각은 내부 조회 주기 조절에만 사용하며 사용자에게 확정 시각으로 제공하지 않습니다. 추가 조회는 임박 영상만 1·10·60분으로 조절하며 API 장애·한도·서버 휴면·유튜브 집계 지연에 따라 늦어질 수 있습니다. 읽기 전용이며 이 GET 요청으로 외부 조회·수집을 실행하지 않습니다. 소식에 포함된 곡 카드와 곡 상세의 조회수는 정각·추가 확인 중 최신 실제 관측값을 사용합니다. 목록 정렬과 커서는 정각 공개 집계 기준을 유지합니다.
      *
      *     업무 오류는 application/problem+json의 code와 traceId로 확인합니다.
      */
@@ -1716,7 +1716,7 @@ export interface paths {
     }
     /**
      * 조회수 급상승 목록
-     * @description 현재 집계 조회수에서 집계 시각 24시간 전까지의 마지막 관측 조회수를 뺀 증가량 순입니다. 수집 누락 시 30일 보관 범위의 이전 기록을 사용하므로 실제 비교 기간은 24시간보다 길 수 있습니다. 실제 비교 시각은 startObservedAt/endObservedAt으로 반환합니다. 공개 24시간 미만인 영상은 24시간 전 비교 기록이 없으면 공개 후 첫 관측과 최신 관측의 증가량을 사용합니다.
+     * @description 현재 집계 조회수에서 집계 시각 24시간 전까지의 마지막 관측 조회수를 뺀 증가량 순입니다. 수집 누락 시 30일 보관 범위의 이전 기록을 사용하므로 실제 비교 기간은 24시간보다 길 수 있습니다. 조회수·증가량·숫자 순위는 반환하지 않고 곡 목록만 제공합니다. 공개 24시간 미만인 영상은 24시간 전 비교 기록이 없으면 공개 후 첫 관측과 최신 관측의 증가량을 사용합니다.
      *
      *     업무 오류는 application/problem+json의 code와 traceId로 확인합니다.
      */
@@ -1782,31 +1782,11 @@ export interface paths {
     }
     /**
      * 공개 곡 상세
-     * @description relatedSongs는 같은 원곡의 다른 멤버 커버만 반환합니다. 조건 적용 후 최신순 최대 6개이며 페이지 조회는 지원하지 않습니다. 원곡 정보나 일치하는 커버가 없으면 빈 배열입니다. 상세 조건은 relatedSongs 명세를 참고합니다.
+     * @description song.viewCount·viewsObservedAt은 현재 대표 영상의 정각·추가 수집 중 최신 실제 관측값을 함께 반환합니다. 최대 30일 보관 범위에서 미래·이용 불가 추가 관측은 제외하고 조회수 감소도 반영합니다. 목록·relatedSongs·조회수 정렬·커서는 정각 공개 집계 기준입니다. relatedSongs는 같은 원곡의 다른 멤버 커버만 반환합니다. 조건 적용 후 최신순 최대 6개이며 페이지 조회는 지원하지 않습니다. 원곡 정보나 일치하는 커버가 없으면 빈 배열입니다. 상세 조건은 relatedSongs 명세를 참고합니다.
      *
      *     업무 오류는 application/problem+json의 code와 traceId로 확인합니다.
      */
     get: operations['get_songs_id']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/api/v1/songs/{id}/views': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 대표 영상의 일별 조회수 추이
-     * @description 업무 오류는 application/problem+json의 code와 traceId로 확인합니다.
-     */
-    get: operations['get_songs_id_views']
     put?: never
     post?: never
     delete?: never
@@ -3114,70 +3094,16 @@ export interface components {
       items: components['schemas']['com.stelody.song.service.SongGroupService.Group'][]
       nextCursor: string | null
     }
-    'com.stelody.statistics.dto.StatisticsDtos.Point': {
-      /** Format: date */
-      date: string
-      /** Format: date-time */
-      observedAt: string | null
-      source: string | null
-      /** Format: int64 */
-      viewCount: number | null
-    }
-    'com.stelody.statistics.dto.StatisticsDtos.RisingItem': {
-      /** Format: date-time */
-      endObservedAt: string
-      /** Format: int64 */
-      endViewCount: number
-      /** Format: int64 */
-      increase: number
-      /** Format: int32 */
-      rank: number
+    'com.stelody.statistics.dto.StatisticsDtos.PublicRisingItem': {
       song: components['schemas']['com.stelody.song.dto.SongDtos.Card']
-      /** Format: date-time */
-      startObservedAt: string
-      /** Format: int64 */
-      startViewCount: number
     }
-    'com.stelody.statistics.dto.StatisticsDtos.Trending': {
-      items: components['schemas']['com.stelody.statistics.dto.StatisticsDtos.RisingItem'][]
-      metricSource: string
-      /** Format: int32 */
-      periodHours: number
+    'com.stelody.statistics.dto.StatisticsDtos.PublicTrending': {
+      items: components['schemas']['com.stelody.statistics.dto.StatisticsDtos.PublicRisingItem'][]
       /** Format: uuid */
       publicationId: string | null
       /** Format: date-time */
       referenceAt: string | null
       status: string
-      /**
-       * Format: int32
-       * @description 고정 비교 허용 폭을 두지 않아 0을 반환합니다. 30일 보관 기록 중 24시간 전 이전의 마지막 관측을 사용합니다.
-       */
-      toleranceMinutes: number
-    }
-    'com.stelody.statistics.dto.StatisticsDtos.Views': {
-      /** Format: date-time */
-      collectionStartedAt: string | null
-      /** Format: int32 */
-      days: number
-      /** Format: date */
-      endDate: string
-      /** Format: date-time */
-      latestObservedAt: string | null
-      /** Format: int64 */
-      latestViewCount: number | null
-      points: components['schemas']['com.stelody.statistics.dto.StatisticsDtos.Point'][]
-      /** Format: uuid */
-      publicationId: string | null
-      /** Format: date-time */
-      publishedAt: string | null
-      /** Format: uuid */
-      songId: string
-      /** Format: date */
-      startDate: string
-      timeZone: string
-      /** Format: uuid */
-      videoId: string
-      youtubeId: string
     }
     'com.stelody.user.controller.WithdrawalController.Authorization': {
       authorizationUrl: string
@@ -9500,7 +9426,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['com.stelody.statistics.dto.StatisticsDtos.Trending']
+          'application/json': components['schemas']['com.stelody.statistics.dto.StatisticsDtos.PublicTrending']
         }
       }
       /** @description 요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다. */
@@ -9590,39 +9516,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['com.stelody.song.dto.SongDtos.Detail']
-        }
-      }
-      /** @description 요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다. */
-      default: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/problem+json': components['schemas']['ApiProblem']
-        }
-      }
-    }
-  }
-  get_songs_id_views: {
-    parameters: {
-      query?: {
-        days?: 7 | 30
-      }
-      header?: never
-      path: {
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['com.stelody.statistics.dto.StatisticsDtos.Views']
         }
       }
       /** @description 요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다. */
