@@ -16,3 +16,5 @@ API_PROXY_TARGET=http://localhost:8080
 Google 로그인을 테스트하려면 무시되는 `backend/.env.development.local`에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`만 지정합니다. 실행 스크립트가 `google` 프로필을 추가하며 콜백은 `http://localhost:5173/api/v1/auth/callback/google`입니다. 해당 URI가 Google에 등록되어 있어야 하고 인증 시작과 콜백은 같은 localhost 프론트 주소를 이용해야 합니다. 운영 사용자·세션·OAuth 토큰은 개발 DB로 복사하지 않습니다. 개발 계정은 운영 계정과 별개입니다.
 
 기본 DB는 초기 마이그레이션의 기초 자료만 포함합니다. 운영 곡 자료나 회원 자료를 자동 복사하지 않습니다. 개발 프론트가 새 API를 확인하려면 해당 기능이 포함된 브랜치에서 백엔드를 실행해야 합니다. dev에 아직 병합하지 않은 PR의 기능은 dev 서버에 자동 포함되지 않습니다.
+
+급상승·조회수 임박/달성 API는 개발 프로필에서 조회를 활성화합니다. 수집기·예약 수집은 계속 비활성이라 외부 YouTube 호출은 발생하지 않습니다. 개발 DB로 복사한 실제 관측을 표시하므로 급상승은 집계가 1시간 이상 오래되면 STALE, 조회수 소식은 2시간 이내 관측이 없으면 PENDING이 될 수 있습니다. 이때 시각을 현재로 꾸미지 않고 새 실제 관측 자료를 개발 DB에 갱신해야 합니다.
