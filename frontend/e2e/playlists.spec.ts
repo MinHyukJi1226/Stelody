@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, makeSong, emptyPage } from './fixtures'
-import { detail, song, makeViews } from './song-detail-fixtures'
+import { detail, song } from './song-detail-fixtures'
 import type { Playlist, PlaylistItem } from '../src/features/playlists/api'
 
 const user = {
@@ -134,9 +134,6 @@ async function setup(page: Page, initial: Playlist[] = [list()]) {
   })
   await page.route(`**/api/v1/songs/${song.id}`, (r) =>
     r.fulfill({ json: detail }),
-  )
-  await page.route(`**/api/v1/songs/${song.id}/views?*`, (r) =>
-    r.fulfill({ json: makeViews() }),
   )
   return state
 }

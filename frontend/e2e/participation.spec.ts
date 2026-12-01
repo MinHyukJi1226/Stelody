@@ -1,5 +1,5 @@
 import { test, expect, emptyPage, makeSong } from './fixtures'
-import { detail, makeViews } from './song-detail-fixtures'
+import { detail } from './song-detail-fixtures'
 import { member, memberDetail, memberSong } from './member-fixtures'
 
 const participants = [
@@ -68,9 +68,6 @@ test('공개일 옆 특별 목적 문구는 참여 인원과 무관하게 특별
         relatedSongs: [],
       },
     }),
-  )
-  await page.route(`**/api/v1/songs/${detail.song.id}/views?*`, (route) =>
-    route.fulfill({ json: makeViews() }),
   )
   await page.goto(`/songs/${detail.song.id}`)
   const publication = page.getByRole('region', { name: '공개일', exact: true })

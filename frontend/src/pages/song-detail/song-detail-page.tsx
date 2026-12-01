@@ -14,11 +14,10 @@ import { StatePanel } from '@/shared/ui/state-panel'
 import { PageState } from '@/shared/ui/page-state'
 import { SongHeading } from './components/song-heading'
 import { SongParticipants } from './components/song-participants'
-import { formatDate } from './format'
+import { formatDate, formatObservedAt } from './format'
 import { SongVideo } from './components/song-video'
 import { KaraokeNumbers, WorkInformation } from './components/song-resources'
 import { SearchHelp } from './components/search-help'
-import { SongViews } from './components/song-views'
 import { PlaylistButton } from '@/features/playlists/playlist-button'
 import { FavoriteButton } from '@/features/favorites/favorite-button'
 import { isYoutubeId, songPath } from '@/features/songs/song-path'
@@ -101,7 +100,6 @@ export function SongDetailPage() {
           <SongContent
             key={`${query.data.song.id}-${query.data.representativeVideo.id}`}
             detail={query.data}
-            reload={() => void query.refetch()}
           />
         </>
       )}
@@ -109,13 +107,7 @@ export function SongDetailPage() {
   )
 }
 
-function SongContent({
-  detail,
-  reload,
-}: {
-  detail: SongDetail
-  reload: () => void
-}) {
+function SongContent({ detail }: { detail: SongDetail }) {
   const { song } = detail
   const members = useMemberDirectory(
     song.participants.some((participant) => participant.kind === 'MEMBER'),
@@ -170,12 +162,17 @@ function SongContent({
             <CompactSongGrid songs={detail.relatedSongs} />
           </section>
         )}
-        <SongViews
-          songId={song.id}
-          videoId={detail.representativeVideo.id}
-          viewCount={song.viewCount}
-          onVideoChanged={reload}
-        />
+        <div className="home-section-enter flex flex-col gap-1">
+          <p className="text-2xl font-bold">
+            총 조회수{' '}
+            {song.viewCount === null
+              ? '미수집'
+              : `${song.viewCount.toLocaleString('ko-KR')}회`}
+          </p>
+          <p className="text-xs text-muted">
+            마지막 확인 {formatObservedAt(song.viewsObservedAt)}
+          </p>
+        </div>
         {(song.type === 'COVER' ||
           detail.searchHelp.visibility === 'DIFFICULT') && (
           <SearchHelp detail={detail} />

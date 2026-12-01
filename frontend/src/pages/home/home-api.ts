@@ -23,6 +23,6 @@ export const trendingOptions = queryOptions({
   queryKey: ['songs', 'trending', 10],
   queryFn: ({ signal }) =>
     apiClient.request<
-      ApiSchemas['com.stelody.statistics.dto.StatisticsDtos.Trending']
+      ApiSchemas['com.stelody.statistics.dto.StatisticsDtos.PublicTrending']
     >('/songs/trending?size=10', { signal, cache: 'no-store' }),
 })

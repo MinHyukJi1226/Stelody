@@ -1,7 +1,4 @@
-import type {
-  SongDetail,
-  SongViews,
-} from '../src/features/songs/detail-queries'
+import type { SongDetail } from '../src/features/songs/detail-queries'
 import { makeSong } from './fixtures'
 
 export const song = makeSong(1, {
@@ -71,28 +68,4 @@ export const detail: SongDetail = {
     ],
     karaoke: [{ provider: 'TJ', status: 'REGISTERED', number: '00999' }],
   },
-}
-export function makeViews(days = 7): SongViews {
-  const points = Array.from({ length: days }, (_, i) => ({
-    date: `2026-10-${String(i + 1).padStart(2, '0')}`,
-    viewCount: i === 1 ? null : i * 100,
-    observedAt:
-      i === 1 ? null : `2026-10-${String(i + 1).padStart(2, '0')}T12:00:00Z`,
-    source: i === 1 ? null : 'YOUTUBE',
-  }))
-  return {
-    songId: song.id,
-    videoId: detail.representativeVideo.id,
-    youtubeId: detail.representativeVideo.youtubeId,
-    timeZone: 'Asia/Seoul',
-    days,
-    startDate: points[0]!.date,
-    endDate: points.at(-1)!.date,
-    collectionStartedAt: '2026-10-01T12:00:00Z',
-    latestViewCount: 124800,
-    latestObservedAt: '2026-10-07T12:00:00Z',
-    publicationId: null,
-    publishedAt: null,
-    points,
-  }
 }
