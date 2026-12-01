@@ -465,3 +465,10 @@ GET /api/v1/members/{id}/songs?type=COVER&participation=MULTIPLE&sort=VIEWS
 응답은 `{songId, videoId, youtubeId, retentionMonths: 36, checkedAt, items: [{target, detectedAt}], hasNext, nextCursor}`입니다. `size` 기본 20·범위 1~100, 다음 페이지는 받은 `nextCursor`를 그대로 전달합니다. 다른 곡 커서·잘못된 size/커서는 400 `INVALID_MILESTONE_QUERY`, 대표 영상 변경 후 커서는 409 `MILESTONE_VIDEO_CHANGED`이므로 처음부터 조회합니다. 곡·대표 영상의 공개 조건은 일반 카탈로그와 같고 미등록·숨김 등은 404 `CATALOG_NOT_FOUND`입니다. 기록 없음은 200·빈 items·hasNext=false·nextCursor=null이며 DB 오류를 빈 결과로 바꾸지 않습니다. 익명 읽기 전용·no-store이며 조회 중 YouTube API 호출이나 수집을 실행하지 않습니다.
 
 달성 이력만 UTC 달력 기준 36개월 보관하며, 조회 시에도 만료·미래 기록을 제외합니다. 원본 조회수 표본·관측 상태의 30일 보관과 메인 소식의 최근 24시간·최신 10곡 정책은 유지합니다. DB 스키마·권한 변경은 없고 기존 백업에서 이력은 계속 제외됩니다. 복원 후 과거 이력은 복구되지 않습니다. YouTube가 안내하는 36개월 보관은 별도 승인된 API 클라이언트에 적용되는 조건이므로 장기 보관 사용 사례에 대한 문의·승인 상태를 별도로 확인해야 합니다.
+
+### 서버 생존 확인과 DB 준비 상태
+
+- `GET /actuator/health/liveness`: 프로세스 생존 상태만 확인합니다. DB 연결을 조회하지 않으며 Render의 Health Check Path에는 이 경로를 사용합니다. DB 일시 장애가 서버 재시작으로 이어지지 않게 합니다.
+- `GET /actuator/health/readiness`: 요청 처리 준비 상태와 DB 연결을 확인합니다. DB 장애는 503으로 반환하며, 생존 확인이 200이어도 서비스가 정상이라는 의미는 아닙니다.
+- 기존 `/actuator/health`의 DB 포함 종합 상태는 유지합니다. 세 경로 모두 익명 GET만 허용하고 내부 구성·오류 원문은 응답에 노출하지 않습니다.
+- 이 코드가 배포되어 새 경로가 200을 반환하는 것을 확인한 뒤 Render의 Health Check Path를 `/actuator/health/liveness`로 변경해야 합니다. 코드 배포 전에 설정을 바꾸면 404로 배포가 실패할 수 있습니다. DB 장애 자체를 해결하는 변경은 아니며 readiness 및 DB 오류 감시는 계속 필요합니다.
