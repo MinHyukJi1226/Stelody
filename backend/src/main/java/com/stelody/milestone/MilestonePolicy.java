@@ -4,8 +4,15 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 
 public final class MilestonePolicy {
+  public static final int HISTORY_MONTHS = 36;
+
+  public static Instant historyCutoff(Instant now) {
+    return now.atZone(ZoneOffset.UTC).minusMonths(HISTORY_MONTHS).toInstant();
+  }
+
   public static final long STEP = 100_000;
   public static final long APPROACHING = 5_000;
 

@@ -52,6 +52,24 @@ class OpenApiIntegrationTest {
   }
 
   @Test
+  void songMilestoneHistoryDocumentsRetentionAndPagination() throws Exception {
+    var api = contract();
+    var op = api.at("/paths/~1api~1v1~1songs~1{id}~1milestones/get");
+    assertThat(op.path("description").asText())
+        .contains(
+            "36개월",
+            "실제 달성 시각",
+            "INVALID_MILESTONE_QUERY",
+            "MILESTONE_VIDEO_CHANGED",
+            "404",
+            "24시간");
+    var schema = api.at("/components/schemas/com.stelody.milestone.MilestoneDtos.History");
+    assertThat(schema.path("required").toString())
+        .contains(
+            "songId", "videoId", "youtubeId", "items", "nextCursor", "hasNext", "retentionMonths");
+  }
+
+  @Test
   void currentCountsRemainWhileHistoryAndGrowthMetricsAreRemoved() throws Exception {
     var api = contract();
     assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isFalse();

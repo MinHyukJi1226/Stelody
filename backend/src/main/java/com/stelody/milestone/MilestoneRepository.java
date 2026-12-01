@@ -111,7 +111,8 @@ public final class MilestoneRepository {
                   ? java.time.Duration.ofMinutes(10)
                   : MilestonePolicy.interval(o.at(), estimate);
           if (previous != null && reached > previous.highest()) {
-            // At most the ten latest steps can appear on the homepage, including a large jump.
+            // Keep every newly crossed step for song history; the homepage selects its own latest
+            // item.
             jdbc.sql(
                     """
           INSERT INTO app.view_milestone_event(video_id,target,detected_at)
@@ -120,11 +121,7 @@ public final class MilestoneRepository {
           """)
                 .param("id", o.videoId())
                 .param("at", ts(o.at()))
-                .param(
-                    "low",
-                    Math.max(
-                        previous.highest() + MilestonePolicy.STEP,
-                        reached - 9 * MilestonePolicy.STEP))
+                .param("low", previous.highest() + MilestonePolicy.STEP)
                 .param("high", reached)
                 .update();
           }
@@ -222,7 +219,7 @@ public final class MilestoneRepository {
     transactions.executeWithoutResult(
         tx -> {
           jdbc.sql("DELETE FROM app.view_milestone_event WHERE detected_at<:oldest")
-              .param("oldest", ts(now.minusSeconds(86400)))
+              .param("oldest", ts(MilestonePolicy.historyCutoff(now)))
               .update();
           jdbc.sql("DELETE FROM app.view_milestone_state WHERE observed_at<:oldest")
               .param("oldest", ts(now.minusSeconds(30L * 86400)))

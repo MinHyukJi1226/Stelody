@@ -9,6 +9,14 @@ class MilestonePolicyTest {
   private static final Instant NOW = Instant.parse("2026-11-05T00:00:00Z");
 
   @Test
+  void historyRetentionUsesCalendarMonthsIncludingLeapDays() {
+    assertThat(MilestonePolicy.historyCutoff(Instant.parse("2024-02-29T12:34:56Z")))
+        .isEqualTo(Instant.parse("2021-02-28T12:34:56Z"));
+    assertThat(MilestonePolicy.historyCutoff(Instant.parse("2026-12-01T00:00:00Z")))
+        .isEqualTo(Instant.parse("2023-12-01T00:00:00Z"));
+  }
+
+  @Test
   void eachHundredThousandStepHasItsOwnFiveThousandWindow() {
     for (long goal : new long[] {100_000, 200_000, 1_000_000, 10_000_000}) {
       assertThat(MilestonePolicy.approaching(goal - 5001)).isFalse();
