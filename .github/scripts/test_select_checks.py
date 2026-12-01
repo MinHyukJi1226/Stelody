@@ -28,10 +28,13 @@ class CheckSelectionTests(unittest.TestCase):
             'CHANGES_RESULT': 'success', 'BACKEND_REQUIRED': 'false',
             'FRONTEND_REQUIRED': 'true', 'BACKEND_RESULT': 'skipped',
             'FRONTEND_RESULT': 'success', 'IMAGE_RESULT': 'skipped',
-            'CI_EVENT': 'pull_request',
+            'CI_EVENT': 'pull_request', 'CI_REF': 'refs/heads/main',
         }
         cases = [
             ({}, True),
+            ({'CI_EVENT': 'push', 'CI_REF': 'refs/heads/dev'}, True),
+            ({'CI_EVENT': 'push', 'CI_REF': 'refs/heads/dev',
+              'IMAGE_RESULT': 'success'}, False),
             ({'FRONTEND_RESULT': 'failure'}, False),
             ({'FRONTEND_RESULT': 'cancelled'}, False),
             ({'FRONTEND_RESULT': 'skipped'}, False),
