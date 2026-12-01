@@ -9,6 +9,8 @@
 
 ## 로컬 실행
 
+운영과 분리된 로컬 프론트·개발 DB 구성은 [개발 환경 안내](../infra/development/README.md)를 따릅니다. `sh backend/tools/run-development.sh`로 전용 PostgreSQL(15432)과 백엔드(8080)를 실행할 수 있습니다.
+
 Java 21과 실행 중인 Docker가 필요합니다. 저장소 루트에서 실행합니다.
 
 ```sh
