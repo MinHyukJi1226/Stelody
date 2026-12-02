@@ -472,3 +472,23 @@ GET /api/v1/members/{id}/songs?type=COVER&participation=MULTIPLE&sort=VIEWS
 - `GET /actuator/health/readiness`: 요청 처리 준비 상태와 DB 연결을 확인합니다. DB 장애는 503으로 반환하며, 생존 확인이 200이어도 서비스가 정상이라는 의미는 아닙니다.
 - 기존 `/actuator/health`의 DB 포함 종합 상태는 유지합니다. 세 경로 모두 익명 GET만 허용하고 내부 구성·오류 원문은 응답에 노출하지 않습니다.
 - 이 코드가 배포되어 새 경로가 200을 반환하는 것을 확인한 뒤 Render의 Health Check Path를 `/actuator/health/liveness`로 변경해야 합니다. 코드 배포 전에 설정을 바꾸면 404로 배포가 실패할 수 있습니다. DB 장애 자체를 해결하는 변경은 아니며 readiness 및 DB 오류 감시는 계속 필요합니다.
+
+### 백엔드 보안 패치 의존성
+
+Spring Boot 4.1.1의 기존 의존성 계열을 유지하면서 `build.gradle`의 BOM 속성으로 Tomcat `11.0.29`, Jackson 2 `2.21.9`, Jackson 3 `3.1.9`를 적용합니다. Jackson 개별 모듈을 따로 지정하지 않고 두 BOM을 함께 갱신해 OAuth·OpenAPI의 Jackson 2와 API·수집기의 Jackson 3 버전 정합성을 유지합니다. 향후 Spring Boot 업그레이드 시 기본 관리 버전과 비교해 이 재정의의 유지·제거를 검토합니다.
+
+근거: [Tomcat 보안 공지](https://tomcat.apache.org/security-11.html), [Jackson 2.21.9](https://github.com/FasterXML/jackson/wiki/Jackson-Release-2.21.9), [Jackson 3.1.9](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.1.9). 의존성 검사 결과는 조회 시점의 알려진 권고에 한정되며, 보안 취약점이 전혀 없다는 보장은 아닙니다.
+
+### API 명세 접근 권한
+
+`prod` 또는 `render` 환경의 OpenAPI·Swagger는 로그인한 현재 ADMIN만 조회할 수 있습니다. 계정 정지·권한 변경·세션 절대 만료도 일반 API와 동일하게 확인합니다. 개발·로컬·테스트에서는 명시적으로 활성화한 명세를 공개하며, 운영 프로필과 함께 활성화하면 운영 제한이 우선합니다. CI의 테스트 프로필 명세 생성은 유지합니다. 기본/비활성 환경의 명세와 모든 명세 수정 요청은 차단합니다.
+
+### 공개 API 요청량 제한
+
+IP 기준 60초 창에서 로그인 시작·CSRF 조회는 합산 30회, 공개 곡/멤버/그룹 목록·검색·메인 소식은 합산 120회입니다. 초과 시 `429 RATE_LIMIT_EXCEEDED`, 남은 대기 초의 `Retry-After`, `Cache-Control: no-store`를 반환하며 DB/세션 접근 전에 중단합니다. OAuth 콜백·헬스 체크·YouTube 알림·개인 API·변경 요청은 대상이 아니며 기존 CSRF·인증 검증은 유지합니다.
+
+최대 10,000개 창에 원본 IP 대신 프로세스별 임의 키로 HMAC한 값을 보관하고 60초 후 만료합니다. 상한 도달 시 활성 창을 임의 제거하지 않고 새 창을 429로 거절합니다. 인스턴스별 메모리 제한이므로 다중 인스턴스에서는 공유 저장소 또는 엣지 제한이 필요합니다. 테스트 프로필은 기본 비활성, 실제 서버는 기본 활성입니다(`stelody.security.request-limit.enabled`).
+
+Vercel Routing Middleware가 플랫폼의 `x-vercel-forwarded-for`를 확인해 시간·IP·메서드·경로를 HMAC-SHA256으로 서명하며, 백엔드는 60초 이내 서명만 인정합니다. 사용자가 보낸 `X-Stelody-Client-*`는 덮어쓰고 임의 `X-Forwarded-For`는 신뢰하지 않습니다. `render` 프로필과 플랫폼 `RENDER=true`가 함께 있을 때만 서명 없는 직접 요청에 Render 관리 Cloudflare ingress의 `CF-Connecting-IP`를 사용합니다. 다른 환경은 소켓 주소만 사용하며 다른 프록시로 옮길 때 이 신뢰 설정을 재검토해야 합니다.
+
+배포 전 Vercel **서버 런타임 환경 변수**와 Render에 동일한 base64 인코딩 32바이트 `PROXY_IDENTITY_SECRET`를 설정해야 합니다. `VITE_*` 변수·Git·브라우저에는 넣지 마세요. 키가 잘못되거나 없는 Render 배포는 시작을 거부하고, Vercel의 제한 대상 API는 503으로 실패합니다. 양쪽 키를 먼저 설정하고 프론트→백엔드 순으로 배포한 뒤 일반 API·OAuth 왕복·429를 확인합니다. 기존 백엔드는 추가 서명 헤더를 무시하므로 프론트 선배포가 가능하며, 이를 통해 백엔드가 먼저 Vercel 프록시 주소를 사용자 IP로 합산하는 과도기를 피합니다. 로컬 Vite 프록시는 로컬 IP 제한만 사용합니다. 키·서명·원본 IP를 로그에 추가하지 마세요.

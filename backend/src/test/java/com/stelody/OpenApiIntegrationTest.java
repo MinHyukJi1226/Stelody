@@ -1,6 +1,7 @@
 package com.stelody;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,7 +45,7 @@ class OpenApiIntegrationTest {
 
   private JsonNode contract() throws Exception {
     return mapper.readTree(
-        mvc.perform(get("/v3/api-docs"))
+        mvc.perform(get("/v3/api-docs").with(user("admin").roles("ADMIN")))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -1311,7 +1312,8 @@ class OpenApiIntegrationTest {
     assertThat(size.path("minimum").asInt()).isEqualTo(1);
     assertThat(size.path("maximum").asInt()).isEqualTo(20);
     assertThat(size.path("default").asInt()).isEqualTo(6);
-    mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk());
+    mvc.perform(get("/v3/api-docs.yaml").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
   }
 
   @Test
@@ -1347,11 +1349,32 @@ class OpenApiIntegrationTest {
   }
 
   @Test
+  void publicReadLimitsAreDocumentedWithoutLimitingOAuthCallbacks() throws Exception {
+    var api = contract();
+    for (var path : new String[] {"/api/v1/songs", "/api/v1/members", "/api/v1/auth/csrf"}) {
+      var response = api.path("paths").path(path).path("get").path("responses").path("429");
+      assertThat(response.path("description").asText()).contains("RATE_LIMIT_EXCEEDED");
+      assertThat(response.path("headers").has("Retry-After")).isTrue();
+    }
+    assertThat(
+            api.path("paths")
+                .path("/api/v1/auth/callback/google")
+                .path("get")
+                .path("responses")
+                .has("429"))
+        .isFalse();
+  }
+
+  @Test
   void servesSwaggerAssetsWithoutOpeningAccountOrAdministration() throws Exception {
-    mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
-    mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
-    mvc.perform(get("/swagger-ui/swagger-ui-bundle.js")).andExpect(status().isOk());
-    mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk());
+    mvc.perform(get("/swagger-ui.html").with(user("admin").roles("ADMIN")))
+        .andExpect(status().is3xxRedirection());
+    mvc.perform(get("/swagger-ui/index.html").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
+    mvc.perform(get("/swagger-ui/swagger-ui-bundle.js").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
+    mvc.perform(get("/v3/api-docs/swagger-config").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
     mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
     mvc.perform(get("/api/v1/admin/members")).andExpect(status().isUnauthorized());
   }

@@ -67,3 +67,7 @@ Google OAuth 클라이언트에는 위 표의 콜백 URL 3개를 정확히 등�
 4. `stelody.xyz`에서 4절의 인증·API 검증을 다시 수행합니다. 기존 Vercel 기본 도메인의 로그인 세션이 새 도메인으로 자동 이전되지는 않습니다.
 
 실제 로그 항목·보관 기간과 Vercel의 처리 범위는 프로젝트 설정을 확인한 뒤 개인정보처리방침에 반영합니다. 대시보드에서 조회 가능한 로그 기간을 업체가 처리하는 모든 정보의 삭제 시점으로 단정하지 않습니다.
+
+## 보안 설정
+
+`vercel.json`은 API 프록시를 제외한 문서·정적 자산에 CSP·화면 삽입 차단·nosniff·Referrer-Policy·Permissions-Policy를 적용합니다. 자체 스크립트/폰트·동일 출처 API와 YouTube iframe을 허용합니다. inline 스타일은 기존 동적 스타일을 위해 허용하며 inline/eval 스크립트는 허용하지 않습니다. YouTube 요구를 고려해 referrer는 `strict-origin-when-cross-origin`을 유지합니다.

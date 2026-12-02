@@ -133,6 +133,34 @@ public class ApiDocumentationConfiguration {
                             boolean personal =
                                 path.equals("/api/v1/me") || path.startsWith("/api/v1/me/");
                             boolean admin = path.startsWith("/api/v1/admin/");
+                            int requestLimit =
+                                com.stelody.security.PublicRequestLimit.limit(verb, path);
+                            if (requestLimit > 0) {
+                              operation
+                                  .getResponses()
+                                  .addApiResponse(
+                                      "429",
+                                      new ApiResponse()
+                                          .description(
+                                              "RATE_LIMIT_EXCEEDED: IP당 60초 동안 동일 분류의 요청을 합산하여 "
+                                                  + requestLimit
+                                                  + "회 허용합니다. Retry-After 초 이후 재시도하세요. DB/세션 접근 전 차단하며 Cache-Control: no-store를 사용합니다.")
+                                          .addHeaderObject(
+                                              "Retry-After",
+                                              new Header()
+                                                  .schema(
+                                                      new IntegerSchema().minimum(BigDecimal.ONE))
+                                                  .description("재시도까지 대기할 초"))
+                                          .content(
+                                              new Content()
+                                                  .addMediaType(
+                                                      "application/problem+json",
+                                                      new MediaType()
+                                                          .schema(
+                                                              new Schema<>()
+                                                                  .$ref(
+                                                                      "#/components/schemas/ApiProblem")))));
+                            }
                             operation.setOperationId(
                                 verb.toLowerCase()
                                     + "_"
