@@ -1349,6 +1349,23 @@ class OpenApiIntegrationTest {
   }
 
   @Test
+  void publicReadLimitsAreDocumentedWithoutLimitingOAuthCallbacks() throws Exception {
+    var api = contract();
+    for (var path : new String[] {"/api/v1/songs", "/api/v1/members", "/api/v1/auth/csrf"}) {
+      var response = api.path("paths").path(path).path("get").path("responses").path("429");
+      assertThat(response.path("description").asText()).contains("RATE_LIMIT_EXCEEDED");
+      assertThat(response.path("headers").has("Retry-After")).isTrue();
+    }
+    assertThat(
+            api.path("paths")
+                .path("/api/v1/auth/callback/google")
+                .path("get")
+                .path("responses")
+                .has("429"))
+        .isFalse();
+  }
+
+  @Test
   void servesSwaggerAssetsWithoutOpeningAccountOrAdministration() throws Exception {
     mvc.perform(get("/swagger-ui.html").with(user("admin").roles("ADMIN")))
         .andExpect(status().is3xxRedirection());
