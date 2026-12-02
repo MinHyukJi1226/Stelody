@@ -478,3 +478,7 @@ GET /api/v1/members/{id}/songs?type=COVER&participation=MULTIPLE&sort=VIEWS
 Spring Boot 4.1.1의 기존 의존성 계열을 유지하면서 `build.gradle`의 BOM 속성으로 Tomcat `11.0.29`, Jackson 2 `2.21.9`, Jackson 3 `3.1.9`를 적용합니다. Jackson 개별 모듈을 따로 지정하지 않고 두 BOM을 함께 갱신해 OAuth·OpenAPI의 Jackson 2와 API·수집기의 Jackson 3 버전 정합성을 유지합니다. 향후 Spring Boot 업그레이드 시 기본 관리 버전과 비교해 이 재정의의 유지·제거를 검토합니다.
 
 근거: [Tomcat 보안 공지](https://tomcat.apache.org/security-11.html), [Jackson 2.21.9](https://github.com/FasterXML/jackson/wiki/Jackson-Release-2.21.9), [Jackson 3.1.9](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.1.9). 의존성 검사 결과는 조회 시점의 알려진 권고에 한정되며, 보안 취약점이 전혀 없다는 보장은 아닙니다.
+
+### API 명세 접근 권한
+
+`prod` 또는 `render` 환경의 OpenAPI·Swagger는 로그인한 현재 ADMIN만 조회할 수 있습니다. 계정 정지·권한 변경·세션 절대 만료도 일반 API와 동일하게 확인합니다. 개발·로컬·테스트에서는 명시적으로 활성화한 명세를 공개하며, 운영 프로필과 함께 활성화하면 운영 제한이 우선합니다. CI의 테스트 프로필 명세 생성은 유지합니다. 기본/비활성 환경의 명세와 모든 명세 수정 요청은 차단합니다.
