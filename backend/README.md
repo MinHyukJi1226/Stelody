@@ -472,3 +472,9 @@ GET /api/v1/members/{id}/songs?type=COVER&participation=MULTIPLE&sort=VIEWS
 - `GET /actuator/health/readiness`: 요청 처리 준비 상태와 DB 연결을 확인합니다. DB 장애는 503으로 반환하며, 생존 확인이 200이어도 서비스가 정상이라는 의미는 아닙니다.
 - 기존 `/actuator/health`의 DB 포함 종합 상태는 유지합니다. 세 경로 모두 익명 GET만 허용하고 내부 구성·오류 원문은 응답에 노출하지 않습니다.
 - 이 코드가 배포되어 새 경로가 200을 반환하는 것을 확인한 뒤 Render의 Health Check Path를 `/actuator/health/liveness`로 변경해야 합니다. 코드 배포 전에 설정을 바꾸면 404로 배포가 실패할 수 있습니다. DB 장애 자체를 해결하는 변경은 아니며 readiness 및 DB 오류 감시는 계속 필요합니다.
+
+### 백엔드 보안 패치 의존성
+
+Spring Boot 4.1.1의 기존 의존성 계열을 유지하면서 `build.gradle`의 BOM 속성으로 Tomcat `11.0.29`, Jackson 2 `2.21.9`, Jackson 3 `3.1.9`를 적용합니다. Jackson 개별 모듈을 따로 지정하지 않고 두 BOM을 함께 갱신해 OAuth·OpenAPI의 Jackson 2와 API·수집기의 Jackson 3 버전 정합성을 유지합니다. 향후 Spring Boot 업그레이드 시 기본 관리 버전과 비교해 이 재정의의 유지·제거를 검토합니다.
+
+근거: [Tomcat 보안 공지](https://tomcat.apache.org/security-11.html), [Jackson 2.21.9](https://github.com/FasterXML/jackson/wiki/Jackson-Release-2.21.9), [Jackson 3.1.9](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.1.9). 의존성 검사 결과는 조회 시점의 알려진 권고에 한정되며, 보안 취약점이 전혀 없다는 보장은 아닙니다.
