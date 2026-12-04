@@ -55,7 +55,7 @@ class BackupSchemaIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, 1, 2, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35})
+  @ValueSource(ints = {0, 1, 2, 3, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35})
   void realBackupAndIsolatedRestorePreserveProfilesAndPrivateListsAndReplayWithdrawals(int schema)
       throws Exception {
     int version = schema < 19 ? 35 : schema;
@@ -80,12 +80,13 @@ class BackupSchemaIntegrationTest {
             .schemas("app", "session")
             .defaultSchema("app")
             .placeholders(Map.of("runtimeRole", "stelody_app"));
-    if (schema == 1) cfg.locations("classpath:db/migration").load().migrate();
+    if (schema == 1) cfg.locations("classpath:db/migration").target("1").load().migrate();
+    else if (schema == 3) cfg.locations("classpath:db/migration").load().migrate();
     else if (schema == 2) cfg.locations(OriginalInitialSchema.location()).load().migrate();
     else cfg.target("19").load().migrate();
     owner.execute(
         "INSERT INTO app.member(id,name,search_name,generation,activity_status,profile_image_url,birthday_month,birthday_day) VALUES('87a9538a-dade-571b-b249-ce12099fd04b','시라유키 히나','시라유키 히나',2,'ACTIVE','https://example.invalid/hina.png',1,5)");
-    if (version > 19 && schema != 1 && schema != 2)
+    if (version > 19 && schema != 1 && schema != 2 && schema != 3)
       cfg.target(String.valueOf(version)).load().migrate();
     if (schema == 0) {
       var transitioned =
@@ -197,6 +198,12 @@ class BackupSchemaIntegrationTest {
             ? owner.queryForObject(
                 "SELECT public_id FROM app.playlist WHERE name='keep list'", String.class)
             : null;
+    if (schema == 3) {
+      owner.execute(
+          "INSERT INTO app.search_visibility_budget(singleton,quota_day,calls) VALUES(true,CURRENT_DATE,7)");
+      owner.execute(
+          "INSERT INTO app.search_visibility_check(song_id,video_id,query_hash,song_version,consecutive_misses,attempted_at) SELECT id,'00000000-0000-0000-0000-000000000004'::uuid,repeat('a',64),version,2,CURRENT_TIMESTAMP FROM app.song_entry LIMIT 1");
+    }
     String directory = "/tmp/backups-v" + schema;
     var backup =
         postgres.execInContainer(
@@ -221,7 +228,7 @@ class BackupSchemaIntegrationTest {
     String bundle = backupResult.path("backup").asText();
     var manifest = postgres.execInContainer("cat", bundle + "/manifest.json");
     assertThat(mapper.readTree(manifest.getStdout()).path("schemaVersion").asInt())
-        .isEqualTo(squashed ? 1 : version);
+        .isEqualTo(schema == 3 ? 2 : squashed ? 1 : version);
     assertThat(mapper.readTree(manifest.getStdout()).path("schemaGeneration").asText())
         .isEqualTo(squashed ? "squashed-v1" : "");
     var metadata = mapper.readTree(manifest.getStdout());
@@ -261,22 +268,24 @@ class BackupSchemaIntegrationTest {
     assertThat(result.path("withdrawalsReconciled").asInt()).isEqualTo(1);
     assertThat(result.path("readyForPublicTraffic").asBoolean()).isFalse();
     if (squashed) {
-      var aligned =
-          postgres.execInContainer(
-              "env",
-              "PGHOST=127.0.0.1",
-              "PGDATABASE=" + target,
-              "PGUSER=stelody_migrator",
-              "PGPASSWORD=test-migrator",
-              "python3",
-              "/opt/rebaseline/refresh_initial_schema.py",
-              "--database=" + target,
-              "--runtime-role=stelody_app",
-              "--apply",
-              "--services-stopped",
-              "--backup-reference=isolated-restored-backup",
-              "--history-backup=/tmp/" + target + "-initial-history.json");
-      assertThat(aligned.getExitCode()).as(aligned.getStdout() + aligned.getStderr()).isZero();
+      if (schema != 3) {
+        var aligned =
+            postgres.execInContainer(
+                "env",
+                "PGHOST=127.0.0.1",
+                "PGDATABASE=" + target,
+                "PGUSER=stelody_migrator",
+                "PGPASSWORD=test-migrator",
+                "python3",
+                "/opt/rebaseline/refresh_initial_schema.py",
+                "--database=" + target,
+                "--runtime-role=stelody_app",
+                "--apply",
+                "--services-stopped",
+                "--backup-reference=isolated-restored-backup",
+                "--history-backup=/tmp/" + target + "-initial-history.json");
+        assertThat(aligned.getExitCode()).as(aligned.getStdout() + aligned.getStderr()).isZero();
+      }
       assertThat(
               jdbc(target, "stelody_migrator", "test-migrator")
                   .queryForObject(
@@ -297,6 +306,7 @@ class BackupSchemaIntegrationTest {
               .schemas("app", "session")
               .defaultSchema("app")
               .placeholders(Map.of("runtimeRole", "stelody_app"))
+              .target(schema == 3 ? "2" : "1")
               .load();
       restoredFlyway.validate();
       assertThat(restoredFlyway.migrate().migrationsExecuted).isZero();
@@ -533,6 +543,17 @@ class BackupSchemaIntegrationTest {
                   "SELECT has_table_privilege(current_user,'app.review_item','DELETE')",
                   Boolean.class))
           .isFalse();
+    }
+    if (schema == 3) {
+      assertThat(
+              runtime.queryForObject(
+                  "SELECT calls FROM app.search_visibility_budget", Integer.class))
+          .isEqualTo(7);
+      assertThat(
+              runtime.queryForObject(
+                  "SELECT consecutive_misses FROM app.search_visibility_check", Integer.class))
+          .isEqualTo(2);
+      runtime.execute("UPDATE app.search_visibility_budget SET calls=calls+1");
     }
     assertThat(runtime.queryForList("SELECT * FROM app.member ORDER BY id")).isEqualTo(profiles);
     assertThat(runtime.queryForList("SELECT * FROM app.channel ORDER BY id")).isEqualTo(channels);

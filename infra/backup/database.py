@@ -19,7 +19,8 @@ import uuid
 MAX_AGE = timedelta(days=7)
 SUPPORTED_SCHEMA_VERSIONS = (19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35)
 SQUASHED_SCHEMA_GENERATION = 'squashed-v1'
-SQUASHED_SCHEMA_VERSION = 1
+SQUASHED_SCHEMA_VERSION = 2
+SQUASHED_SCHEMA_VERSIONS = (1, 2)
 REVIEW_CACHE_DUMP = 'sql-review-cache-omitted-v1'
 REVIEW_CACHE_COLUMNS = {'source_title', 'source_published_at', 'source_thumbnail_url', 'source_duration_seconds'}
 EXCLUDED_DATA = (
@@ -38,7 +39,7 @@ class OperationError(Exception):
 
 
 def policy_version(version, generation=None):
-    if generation == SQUASHED_SCHEMA_GENERATION and type(version) is int and version == SQUASHED_SCHEMA_VERSION:
+    if generation == SQUASHED_SCHEMA_GENERATION and type(version) is int and version in SQUASHED_SCHEMA_VERSIONS:
         return 35
     if generation is None and type(version) is int and version in SUPPORTED_SCHEMA_VERSIONS:
         return version
@@ -187,13 +188,15 @@ def create_backup(root, descriptor):
         raise OperationError('Connect as the app/session schema owner')
     version = sql("SELECT max(version::int) FROM app.flyway_schema_history WHERE success;")
     generation = None
-    if version == str(SQUASHED_SCHEMA_VERSION):
-        # Version 1 alone is ambiguous: the former V1 contained only session tables.
-        # Accept only the known initial SQL or the explicit, verified history transition.
+    if version in tuple(str(value) for value in SQUASHED_SCHEMA_VERSIONS):
+        # Reject former pre-squash V1/V2 and any unknown migration lineage.
+        extra = "" if version == '1' else """ AND EXISTS (
+            SELECT 1 FROM app.flyway_schema_history WHERE version='2' AND success
+            AND type='SQL' AND script='V2__automatic_search_visibility.sql')"""
         if sql("""SELECT count(*) FROM app.flyway_schema_history WHERE success AND version='1'
             AND ((type='SQL' AND script='V1__initial_schema.sql') OR
                  (type='BASELINE' AND description='Stelody squashed V1 (legacy V35)'))
-            AND (SELECT count(*) FROM app.flyway_schema_history WHERE version IS NOT NULL)=1;""") != '1':
+            AND (SELECT count(*) FROM app.flyway_schema_history WHERE version IS NOT NULL)=""" + version + extra + ';') != '1':
             raise OperationError('Unsupported database schema generation')
         generation = SQUASHED_SCHEMA_GENERATION
     elif version not in tuple(str(value) for value in SUPPORTED_SCHEMA_VERSIONS):
