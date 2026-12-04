@@ -96,11 +96,26 @@ class BackupGuardsTest(unittest.TestCase):
         backup.validate_archive(self.bundle)
         self.assertEqual(35, backup.policy_version(1, backup.SQUASHED_SCHEMA_GENERATION))
         for version, generation in ((1, None), (1, 'unknown'), (19, backup.SQUASHED_SCHEMA_GENERATION),
-                                    (2, backup.SQUASHED_SCHEMA_GENERATION), (True, None)):
+                                    (3, backup.SQUASHED_SCHEMA_GENERATION), (True, None)):
             self.metadata.update(schemaVersion=version, schemaGeneration=generation)
             self.save_manifest()
             with self.assertRaisesRegex(backup.OperationError, 'Unsupported backup format/schema'):
                 backup.validate_archive(self.bundle)
+
+    def test_v2_archive_keeps_search_check_state_and_quota(self):
+        self.metadata.update(schemaVersion=2, schemaGeneration=backup.SQUASHED_SCHEMA_GENERATION,
+                             excludedData=list(backup.excluded_data(2, backup.SQUASHED_SCHEMA_GENERATION)))
+        self.save_manifest()
+        backup.validate_archive(self.bundle)
+        self.assertNotIn('app.search_visibility_check', self.metadata['excludedData'])
+        self.assertNotIn('app.search_visibility_budget', self.metadata['excludedData'])
+
+    def test_unknown_v2_lineage_cannot_be_dumped(self):
+        with patch.object(backup, 'database_info', return_value={'owners': ['owner'], 'user': 'owner'}), \
+             patch.object(backup, 'sql', side_effect=['2', '0']), patch.object(backup, 'run') as command:
+            with self.assertRaisesRegex(backup.OperationError, 'schema generation'):
+                backup.backup(self.root)
+            command.assert_not_called()
 
     def test_former_v1_session_only_database_is_not_accepted_as_squashed(self):
         with patch.object(backup, 'database_info', return_value={'owners': ['owner'], 'user': 'owner'}), \
