@@ -74,6 +74,7 @@ export function FavoriteButton({
         disabled={checking || action.pending}
         onClick={click}
         className={cn(
+          'enabled:cursor-pointer',
           iconOnly && 'size-12 border-0 bg-transparent',
           !iconOnly &&
             mode === 'toggle' &&

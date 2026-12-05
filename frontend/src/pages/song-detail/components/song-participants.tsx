@@ -12,7 +12,7 @@ export function SongParticipants({
 }) {
   return (
     <section aria-labelledby="participants-title" className="grid gap-3">
-      <h2 id="participants-title" className="text-lg font-bold">
+      <h2 id="participants-title" className="text-sm font-medium text-muted">
         참여 멤버
       </h2>
       <div className="flex flex-wrap items-center gap-2">
@@ -26,7 +26,7 @@ export function SongParticipants({
               to={`/members/${members?.find(({ id }) => id === participant.id)?.slug ?? participant.id}`}
               aria-label={name}
               title={name}
-              className="rounded-full"
+              className="rounded-full transition-transform duration-200 hover:scale-105 focus-visible:scale-105 motion-reduce:transform-none motion-reduce:transition-none"
             >
               <Artwork
                 src={
@@ -35,7 +35,7 @@ export function SongParticipants({
                 }
                 avatar
                 fallbackText={participant.name.slice(0, 1)}
-                className="size-11 rounded-full"
+                className="size-10 rounded-full"
               />
             </Link>
           ) : (

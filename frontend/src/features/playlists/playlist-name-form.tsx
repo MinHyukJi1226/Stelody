@@ -107,14 +107,14 @@ export function PlaylistNameForm({
         event.preventDefault()
         void submit()
       }}
-      className={`flex w-full flex-col ${modal ? 'gap-4' : 'gap-3'}`}
+      className={`flex w-full flex-col ${modal ? 'gap-5' : 'gap-3'}`}
       aria-busy={action.pending}
     >
       {modal ? (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
           <label
             htmlFor={`${id}-name`}
-            className="text-sm leading-[1.5] text-muted"
+            className="text-[13px] font-medium leading-[1.5]"
           >
             이름
           </label>
@@ -128,7 +128,7 @@ export function PlaylistNameForm({
               setFieldError(undefined)
             }}
             disabled={action.pending || !!created || uncertain}
-            className="rounded-lg border-0 bg-bg"
+            className="playlist-dialog-input h-12 min-h-12 rounded-lg border px-3.5 py-2 text-[15px]"
             aria-invalid={!!fieldError}
             aria-describedby={fieldError || error ? id : undefined}
           />
@@ -159,16 +159,26 @@ export function PlaylistNameForm({
           {error}
         </p>
       )}
-      <div className={modal ? 'flex flex-wrap gap-2' : 'flex flex-wrap gap-5'}>
+      <div
+        className={modal ? 'flex flex-wrap gap-2.5' : 'flex flex-wrap gap-5'}
+      >
         {modal && (
-          <Button onClick={onCancel} disabled={action.pending}>
+          <Button
+            className="playlist-dialog-cancel min-h-0 min-w-0 flex-1 rounded-lg border px-3.5 py-3 enabled:cursor-pointer"
+            onClick={onCancel}
+            disabled={action.pending}
+          >
             취소
           </Button>
         )}
         <Button
           type="submit"
           variant="primary"
-          className={modal ? undefined : 'min-h-10 rounded-lg px-3 py-2'}
+          className={
+            modal
+              ? 'playlist-dialog-primary min-h-0 min-w-0 flex-1 rounded-lg px-3.5 py-3 enabled:cursor-pointer'
+              : 'min-h-10 rounded-lg px-3 py-2'
+          }
           disabled={action.pending || uncertain}
         >
           {action.pending
@@ -176,7 +186,7 @@ export function PlaylistNameForm({
             : created && songId
               ? '곡 담기 다시 시도'
               : modal
-                ? '만들고 담기'
+                ? '생성'
                 : '생성하기'}
         </Button>
         {!modal && (

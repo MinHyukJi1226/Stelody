@@ -25,10 +25,8 @@ test('곡 상세에 조회수 통계를 표시하거나 요청하지 않는다',
     0,
   )
   await expect(
-    page.getByText('총 조회수 124,800회', { exact: true }),
+    page.getByText('현재 조회수 124,800회', { exact: true }),
   ).toBeVisible()
-  await expect(
-    page.getByText('마지막 확인 2026. 10. 07. 21:00 KST', { exact: true }),
-  ).toBeVisible()
+  await expect(page.getByText(/마지막 확인/)).toHaveCount(0)
   expect(requests).toEqual([])
 })

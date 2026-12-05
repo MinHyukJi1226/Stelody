@@ -70,8 +70,8 @@ export function PlaylistButton({
         onClick={click}
         className={
           iconOnly
-            ? 'size-12 border-0 bg-transparent'
-            : 'h-12 min-h-12 w-full min-w-0 border border-line p-3 font-bold leading-5 md:w-44 md:flex-none'
+            ? 'size-12 enabled:cursor-pointer border-0 bg-transparent'
+            : 'enabled:cursor-pointer h-12 min-h-12 w-full min-w-0 border border-line p-3 font-bold leading-5 md:w-44 md:flex-none'
         }
       >
         {iconOnly ? (

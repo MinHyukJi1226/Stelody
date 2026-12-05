@@ -20,7 +20,7 @@ export function KaraokeNumbers({
         return (
           <span
             key={provider}
-            className="rounded-lg bg-surface p-2 text-xs leading-[1.5] text-muted"
+            className={`rounded-md px-2 py-1 text-xs leading-[1.5] ${provider === 'TJ' ? 'bg-[#e1f5fc] text-[#006f99]' : 'bg-[#eee9fc] text-[#5943a9]'}`}
           >
             {provider} · {label}
           </span>
@@ -40,9 +40,9 @@ export function WorkInformation({ detail }: { detail: SongDetail }) {
     return (
       <section
         aria-labelledby="music-title"
-        className="flex min-w-0 flex-col gap-3"
+        className="work-information flex min-w-0 flex-col gap-3"
       >
-        <h2 id="music-title" className="text-lg font-bold">
+        <h2 id="music-title" className="text-sm font-medium text-muted">
           음원 사이트
         </h2>
         {links.length > 0 ? (
@@ -71,15 +71,15 @@ export function WorkInformation({ detail }: { detail: SongDetail }) {
   return (
     <section
       aria-labelledby="work-title"
-      className="flex min-w-0 flex-col gap-3"
+      className="work-information flex min-w-0 flex-col gap-3"
     >
-      <h2 id="work-title" className="text-lg font-bold leading-[1.5]">
+      <h2 id="work-title" className="text-sm font-medium text-muted">
         원곡 정보
       </h2>
       {song.work ? (
         <>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-bold wrap-anywhere">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 className="text-xl font-bold wrap-anywhere md:text-2xl">
               {song.work.title}
             </h3>
             {song.work.artists.length > 0 && (
