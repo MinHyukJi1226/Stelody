@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+  '/api/v1/songs/{id}/milestones': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 곡별 대표 영상의 달성 이력
+     * @description 익명 읽기 전용입니다. 공개 곡의 현재 대표 영상에 대해 최근 36개월(UTC 달력 기준) 이내 실제 감지한 달성 목표를 target 내림차순으로 제공합니다. size 기본 20·범위 1~100이며 nextCursor로 추가 조회합니다. 목표는 10만 회 간격이고 detectedAt은 실제 달성 시각이 아닌 서버 확인 시각입니다. 첫 관측 이전·기존 삭제 이력은 복원하지 않으며 조회수 감소에도 과거의 실제 감지 기록은 유지합니다. 같은 영상·목표는 보관 중 중복되지 않습니다. 메인 달성 소식의 24시간·최신 10곡 정책은 유지합니다. 기록 없음은 200 items=[]·hasNext=false·nextCursor=null이며 저장소 장애를 빈 결과로 처리하지 않습니다. 잘못된 size·커서·다른 곡 커서는 400 INVALID_MILESTONE_QUERY, 대표 영상 변경 후 기존 커서는 409 MILESTONE_VIDEO_CHANGED로 처음부터 재조회합니다. 비공개·숨김·미등록 등 일반 공개 카탈로그 조건에 맞지 않는 곡은 404 CATALOG_NOT_FOUND입니다. 조회로 외부 API 호출이나 수집을 실행하지 않으며 계정 로그인·YouTube 소유자 권한을 요구하지 않습니다.
+     *
+     *     업무 오류는 application/problem+json의 code와 traceId로 확인합니다.
+     */
+    get: operations['get_songs_id_milestones']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/playlists/by-public-id/{publicId}': {
     parameters: {
       query?: never
@@ -1819,6 +1841,32 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    'com.stelody.milestone.MilestoneDtos.History': {
+      /** Format: date-time */
+      checkedAt: string
+      hasNext: boolean
+      items: components['schemas']['com.stelody.milestone.MilestoneDtos.HistoryItem'][]
+      nextCursor: string | null
+      /** Format: int32 */
+      retentionMonths: number
+      /** Format: uuid */
+      songId: string
+      /** Format: uuid */
+      videoId: string
+      youtubeId: string
+    }
+    'com.stelody.milestone.MilestoneDtos.HistoryItem': {
+      /**
+       * Format: date-time
+       * @description 서버가 목표 돌파를 처음 확인한 시각이며 실제 달성 시각이 아닙니다.
+       */
+      detectedAt: string
+      /**
+       * Format: int64
+       * @description 10만 회부터 10만 회 간격의 달성 목표입니다.
+       */
+      target: number
+    }
     ApiProblem: {
       /** @description 기능별 오류 코드. 각 API의 오류 응답 description·x-error-codes와 HTTP status로 분기합니다. fieldErrors[].code와 내보내기 Job.errorCode는 별도입니다. 새 코드는 추가될 수 있으므로 알 수 없는 코드는 일반 오류로 안내하고 traceId를 보관합니다. */
       code: string
@@ -3157,6 +3205,41 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  get_songs_id_milestones: {
+    parameters: {
+      query?: {
+        size?: number
+        /** @description 직전 응답의 nextCursor를 그대로 전달합니다. 필터와 정렬 조건을 유지합니다. */
+        cursor?: string
+      }
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['com.stelody.milestone.MilestoneDtos.History']
+        }
+      }
+      /** @description 요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다. */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem']
+        }
+      }
+    }
+  }
   get_me_playlists_by_public_id_publicId: {
     parameters: {
       query?: never

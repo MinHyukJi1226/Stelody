@@ -37,7 +37,7 @@ test('목록에서 상세로 이동하고 곡·원곡 리소스를 구분하며 
     page.getByRole('link', { name: '관련 커버 상세 보기' }),
   ).toHaveAttribute('href', `/songs/${detail.relatedSongs[0]!.id}`)
   const related = page.getByRole('region', {
-    name: '같은 원곡의 다른 커버',
+    name: '다른 멤버의 커버도 들어보세요',
     exact: true,
   })
   await expect(related.getByRole('article')).toHaveCount(2)
@@ -128,7 +128,7 @@ test('임베드 불가·오리지널·외부 참여자·안전한 링크를 처�
     'https://open.spotify.com/track/test',
   )
   await expect(
-    page.getByRole('heading', { name: '같은 원곡의 다른 커버' }),
+    page.getByRole('heading', { name: '다른 멤버의 커버도 들어보세요' }),
   ).toHaveCount(0)
   await expect(page.getByLabel('노래방 번호', { exact: true })).toContainText(
     'TJ · 미확인',
@@ -286,7 +286,7 @@ test('다른 커버가 없으면 섹션 전체를 숨긴다', async ({ page }) =
   )
   await page.goto(`/songs/${song.id}`)
   const related = page.getByRole('region', {
-    name: '같은 원곡의 다른 커버',
+    name: '다른 멤버의 커버도 들어보세요',
     exact: true,
   })
   await expect(
@@ -294,7 +294,10 @@ test('다른 커버가 없으면 섹션 전체를 숨긴다', async ({ page }) =
   ).toBeVisible()
   await expect(related).toHaveCount(0)
   await expect(
-    page.getByRole('heading', { name: '같은 원곡의 다른 커버', exact: true }),
+    page.getByRole('heading', {
+      name: '다른 멤버의 커버도 들어보세요',
+      exact: true,
+    }),
   ).toHaveCount(0)
 })
 
@@ -306,10 +309,32 @@ test('오리지널곡에도 API가 반환한 다른 멤버의 커버를 표시�
   )
   await page.goto(`/songs/${song.id}`)
   const related = page.getByRole('region', {
-    name: '같은 원곡의 다른 커버',
+    name: '다른 멤버의 커버도 들어보세요',
     exact: true,
   })
   await expect(related.getByRole('article')).toHaveCount(
     detail.relatedSongs.length,
   )
 })
+
+for (const visibility of ['NORMAL', 'UNCHECKED'] as const) {
+  test(`검색 상태 ${visibility}인 곡은 검색 도움말을 표시하지 않는다`, async ({
+    page,
+  }) => {
+    await page.route(`**/api/v1/songs/${song.id}`, (route) =>
+      route.fulfill({
+        json: {
+          ...detail,
+          searchHelp: { ...detail.searchHelp, visibility },
+        },
+      }),
+    )
+    await page.goto(`/songs/${song.id}`)
+    await expect(
+      page.getByRole('heading', { name: song.title, exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'YouTube 검색 도움말' }),
+    ).toHaveCount(0)
+  })
+}

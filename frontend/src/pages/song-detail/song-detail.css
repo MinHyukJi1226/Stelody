@@ -1,0 +1,101 @@
+.work-information > h2 {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+@media (min-width: 1200px) {
+  .work-information:has(iframe) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 350px);
+    align-content: start;
+  }
+  .work-information:has(iframe) > :not(iframe) {
+    grid-column: 1;
+  }
+  .work-information > iframe {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: center;
+  }
+}
+.song-milestones {
+  background: #f7f4ff;
+  border-color: #d9ccf7;
+  color: #211c39;
+}
+.song-milestones .milestone-accent {
+  color: #5938ca;
+}
+.milestone-track {
+  background: #ddd4f5;
+}
+.milestone-fill {
+  background: #5938ca;
+}
+.milestone-divider {
+  border-color: #d9ccf7;
+}
+.milestone-check {
+  background: #ede8fc;
+  color: #5938ca;
+}
+.milestone-chevron-dark {
+  display: none;
+}
+:root[data-theme='dark'] .song-milestones {
+  background: #242039;
+  border-color: #574775;
+  color: #f5f3ff;
+}
+:root[data-theme='dark'] .milestone-accent {
+  color: #bdaaff;
+}
+:root[data-theme='dark'] .milestone-track {
+  background: #494062;
+}
+:root[data-theme='dark'] .milestone-fill {
+  background: #bdaaff;
+}
+:root[data-theme='dark'] .milestone-divider {
+  border-color: #574775;
+}
+:root[data-theme='dark'] .milestone-check {
+  background: #343052;
+  color: #c1adff;
+}
+:root[data-theme='dark'] .milestone-chevron-dark {
+  display: block;
+}
+:root[data-theme='dark'] .milestone-chevron-light {
+  display: none;
+}
+
+.song-detail-sections > [data-scroll-state='waiting'] {
+  animation: none;
+  opacity: 0;
+  transform: translateY(12px);
+}
+.song-detail-sections > [data-scroll-state='visible'] {
+  animation: song-detail-rise-in 450ms ease-out both;
+}
+.song-detail-sections > [data-scroll-state='waiting']:focus-within {
+  opacity: 1;
+  transform: none;
+}
+@keyframes song-detail-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .song-detail-sections > [data-scroll-state] {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
