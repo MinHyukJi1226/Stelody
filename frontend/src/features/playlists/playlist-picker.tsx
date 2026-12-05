@@ -139,7 +139,7 @@ export function PlaylistPicker({
       labelledBy={titleId}
       busy={busy || closing}
       onDismiss={close}
-      className={`playlist-dialog ${closing ? 'playlist-dialog-closing' : ''} w-[calc(100vw-32px)] max-w-[480px] overflow-hidden p-[18px] md:p-6`}
+      className={`playlist-dialog ${closing ? 'playlist-dialog-closing' : ''} w-[calc(100vw-32px)] max-w-[480px] ${creating ? 'overflow-x-hidden overflow-y-auto' : 'overflow-hidden'} p-[18px] md:p-6`}
     >
       <div
         key={creating ? 'create' : 'select'}

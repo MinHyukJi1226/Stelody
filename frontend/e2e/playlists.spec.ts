@@ -555,3 +555,50 @@ test('생성 중 버튼·취소·Escape를 막아 중복 생성을 방지한다'
   expect(state.creates).toBe(1)
   expect(state.adds).toHaveLength(1)
 })
+
+test('낮은 화면의 생성 창에서도 검증 안내와 하단 버튼까지 스크롤한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 240 })
+  await setup(page)
+  await open(page)
+  await picker(page).getByRole('button', { name: '＋ 새 플레이리스트' }).click()
+  const dialog = page.getByRole('dialog', {
+    name: '새 플레이리스트',
+    exact: true,
+  })
+  await dialog
+    .getByRole('textbox', { name: '이름', exact: true })
+    .press('Enter')
+  await expect(
+    dialog.getByText('이름을 입력해 주세요.', { exact: true }),
+  ).toBeVisible()
+  expect(await dialog.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+    true,
+  )
+  expect(await dialog.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
+    'auto',
+  )
+  await dialog.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  const bounds = (await dialog.boundingBox())!
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  )
+  await page.mouse.wheel(0, 500)
+  await expect
+    .poll(() => dialog.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0)
+  const create = dialog.getByRole('button', { name: '생성', exact: true })
+  await expect
+    .poll(async () => {
+      const button = (await create.boundingBox())!
+      const panel = (await dialog.boundingBox())!
+      return button.y + button.height <= panel.y + panel.height
+    })
+    .toBe(true)
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(picker(page)).toBeVisible()
+})
