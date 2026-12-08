@@ -1,7 +1,16 @@
+import { useEffect } from 'react'
+import { useRouteError, isRouteErrorResponse } from 'react-router'
+import { captureException } from '@sentry/react'
 import { PageState } from '@/shared/ui/page-state'
 import { StatePageLayout } from '@/shared/ui/state-page-layout'
 
 export function RouteErrorPage() {
+  const error = useRouteError()
+  useEffect(() => {
+    if (!isRouteErrorResponse(error) || error.status >= 500) {
+      captureException(error)
+    }
+  }, [error])
   return (
     <StatePageLayout>
       <PageState
