@@ -217,3 +217,13 @@ npm run test:e2e
 CI는 기존 Backend CI에서 재사용 Frontend CI를 호출합니다. 최종 `required-checks`와 main 이미지 게시가 프론트 검증 성공도 요구합니다. 배포 방식과 프론트 배포 산출물 연결은 아직 변경하지 않았습니다.
 
 실제 Google 계정 인증 성공·세션 유지는 `http://localhost:5173` 개발 환경에서 확인합니다. YouTube 연결은 해당 기능에서 검증합니다. 관리자 기능은 별도 비공개 저장소 `Stelody-Admin`의 로컬 앱으로 분리했으며, 공개 앱에서는 관리자 메뉴와 `/admin` 경로를 제공하지 않습니다.
+
+## 방문 통계
+
+Vercel Web Analytics를 production 빌드에 연결합니다. 개발 서버에서는 SDK를 실행하지 않습니다. 페이지 조회만 수집하며 URL 쿼리·해시와 개인 플레이리스트 ID를 제거합니다. 검색어, 계정 정보, 사용자 지정 이벤트는 보내지 않습니다.
+
+운영 배포 전 Vercel의 Stelody 프로젝트에서 **Analytics → Enable**을 활성화합니다. 배포 후 사이트 방문 및 내부 페이지 이동을 진행하고 Analytics 화면에서 수집을 확인합니다. 로컬 빌드 성공만으로 Vercel의 활성화나 실제 수집이 확인되지는 않습니다.
+
+Speed Insights도 production 빌드에서만 실행합니다. 동일한 URL 정제 함수를 사용하며, Vercel 프로젝트의 **Speed Insights → Enable**을 활성화한 뒤 배포해야 합니다. 실제 로딩·반응 성능 데이터가 쌓이면 해당 화면에서 확인할 수 있습니다.
+
+Vercel **Logs**는 별도 SDK 설치 없이 조회합니다. Vercel Functions 실행 로그에 해당하며 Render 백엔드의 실행 로그나 브라우저 JavaScript 오류 수집을 대신하지 않습니다.
