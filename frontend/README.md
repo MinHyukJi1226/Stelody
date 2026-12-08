@@ -217,3 +217,33 @@ npm run test:e2e
 CI는 기존 Backend CI에서 재사용 Frontend CI를 호출합니다. 최종 `required-checks`와 main 이미지 게시가 프론트 검증 성공도 요구합니다. 배포 방식과 프론트 배포 산출물 연결은 아직 변경하지 않았습니다.
 
 실제 Google 계정 인증 성공·세션 유지는 `http://localhost:5173` 개발 환경에서 확인합니다. YouTube 연결은 해당 기능에서 검증합니다. 관리자 기능은 별도 비공개 저장소 `Stelody-Admin`의 로컬 앱으로 분리했으며, 공개 앱에서는 관리자 메뉴와 `/admin` 경로를 제공하지 않습니다.
+
+## 방문 통계
+
+Vercel Web Analytics를 production 빌드에 연결합니다. 개발 서버에서는 SDK를 실행하지 않습니다. 페이지 조회만 수집하며 URL 쿼리·해시와 개인 플레이리스트 ID를 제거합니다. 검색어, 계정 정보, 사용자 지정 이벤트는 보내지 않습니다.
+
+운영 배포 전 Vercel의 Stelody 프로젝트에서 **Analytics → Enable**을 활성화합니다. 배포 후 사이트 방문 및 내부 페이지 이동을 진행하고 Analytics 화면에서 수집을 확인합니다. 로컬 빌드 성공만으로 Vercel의 활성화나 실제 수집이 확인되지는 않습니다.
+
+Speed Insights도 production 빌드에서만 실행합니다. 동일한 URL 정제 함수를 사용하며, Vercel 프로젝트의 **Speed Insights → Enable**을 활성화한 뒤 배포해야 합니다. 실제 로딩·반응 성능 데이터가 쌓이면 해당 화면에서 확인할 수 있습니다.
+
+Vercel **Logs**는 별도 SDK 설치 없이 조회합니다. Vercel Functions 실행 로그에 해당하며 Render 백엔드의 실행 로그나 브라우저 JavaScript 오류 수집을 대신하지 않습니다.
+
+## Sentry 오류 추적
+
+프로젝트: `minhyuk/stelody-frontend` (미국). Vercel에 `.env.example`의 `VITE_SENTRY_DSN`을 설정하면 production 빌드에서 오류 수집을 시작합니다. React 19 오류 콜백, 라우터 오류 화면, 처리되지 않은 예외·Promise 오류를 수집합니다. 4xx 라우터 응답은 제외합니다. Replay·Tracing·로그 제품은 연결하지 않습니다. 사용자 정보, 쿠키·헤더·본문·인증 파라미터와 breadcrumb는 보내지 않습니다. Sentry에는 검색 페이지의 검색어를 남겨 재현에 사용하며 오류 메시지·주소의 이메일, 알려진 형식의 토큰과 비밀번호를 가립니다. 방문 통계에는 검색어를 보내지 않습니다. 오류 메시지 자체에 개인정보를 넣지 않아야 합니다.
+
+소스맵은 `SENTRY_ORG`, `SENTRY_PROJECT`, 빌드 전용 `SENTRY_AUTH_TOKEN`을 모두 설정한 경우에만 생성·업로드하며 업로드 후 dist에서 삭제합니다. 토큰은 저장소나 `VITE_` 환경변수에 넣지 않습니다. DSN 미설정 시 수집하지 않습니다. 실제 수집·소스맵 업로드는 운영 배포 후 Sentry Issues에서 별도로 검증해야 합니다.
+
+### 운영 대시보드 설정 확인 (2026-12-08)
+
+- Vercel Web Analytics: Hobby 무료 범위 활성화. 월 50,000 이벤트, 30일 조회 이력.
+- Speed Insights: Get Started/수집 대기 화면 확인. Plus 업그레이드는 진행하지 않음.
+- Production 전용 환경변수: `VITE_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, 비밀 값 `SENTRY_AUTH_TOKEN` 등록 완료. 아직 재배포하지 않음.
+- Sentry 허용 출처: `https://stelody.fans`, `https://www.stelody.fans`, `https://stelody.vercel.app`, `https://stelody-*-minhyuk5.vercel.app`.
+- 소스맵 토큰 이름: `stelody-vercel-sourcemaps`, 권한 `org:ci`. 토큰 값은 저장소에 기록하지 않음.
+- 알림: 새 이슈·재발·높은 우선순위 이슈에 대해 계정 소유자에게 이메일 알림. 실제 메일 수신은 배포 후 확인.
+- Sentry 저장 지역: 미국. 무료 Developer + Business 체험(2026-12-19까지). 오류 이벤트는 Developer 30일, Business 정책 적용 시 최대 90일.
+
+실제 데이터 수집, 소스맵 업로드 성공, 배포 결과물의 `.map` 비공개 여부는 코드 반영 및 배포 후 확인해야 합니다.
+
+Preview의 Sentry 환경변수는 제거했습니다. 오류 수집과 소스맵 업로드는 Production에서만 설정하며 로컬·Preview에는 DSN이나 업로드 토큰을 등록하지 않습니다.
