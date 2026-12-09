@@ -8,6 +8,8 @@ spring:
       maximum-pool-size: 2
 
 stelody:
+  monitoring:
+    sentry-enabled: false
   reauthentication:
     cleanup-delay-ms: 86400000
   special-review:

@@ -11,6 +11,8 @@ import com.stelody.collector.repository.CollectionRuleStore;
 import com.stelody.collector.repository.DiscoveryRepository;
 import com.stelody.collector.youtube.YouTubeUploadsClient;
 import com.stelody.collector.youtube.YouTubeVideoClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -189,6 +191,7 @@ public final class DiscoveryCollector {
           repository.finish(token, run, status, channelError, clock.instant());
           return new VideoCollector.Result(run, status, channelError);
         } catch (RuntimeException error) {
+          BackendErrors.capture(Operation.DISCOVERY, error);
           String code =
               error instanceof CollectionFailure failure ? failure.code() : "DATABASE_ERROR";
           String status =
@@ -200,6 +203,7 @@ public final class DiscoveryCollector {
         }
       }
     } catch (Exception error) {
+      BackendErrors.capture(Operation.DISCOVERY, error);
       return new VideoCollector.Result(
           run,
           "FAILED",

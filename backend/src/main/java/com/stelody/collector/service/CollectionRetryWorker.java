@@ -3,6 +3,8 @@ package com.stelody.collector.service;
 import com.stelody.collector.config.*;
 import com.stelody.collector.domain.*;
 import com.stelody.collector.repository.CollectionRepository;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -150,6 +152,7 @@ public final class CollectionRetryWorker {
         return Optional.of(result);
       }
     } catch (Exception error) {
+      BackendErrors.capture(Operation.COLLECTION_RETRY, error);
       // Keep a claimed request recoverable when a lock/connection dies; never log its raw error.
       return Optional.of(new VideoCollector.Result(null, "FAILED", "RETRY_PROCESSING_FAILED"));
     }
