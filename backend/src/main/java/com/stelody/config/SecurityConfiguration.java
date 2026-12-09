@@ -126,6 +126,8 @@ public class SecurityConfiguration {
                     .requestMatchers(
                         HttpMethod.GET,
                         "/actuator/health",
+                        "/actuator/health/liveness",
+                        "/actuator/health/readiness",
                         "/api/v1/auth/csrf",
                         "/api/v1/auth/google",
                         "/api/v1/auth/authorize/google",
@@ -145,6 +147,7 @@ public class SecurityConfiguration {
                         "/api/v1/songs/{id}",
                         "/api/v1/songs/by-youtube/{youtubeId}",
                         "/api/v1/songs/{id}/views",
+                        "/api/v1/songs/{id}/milestones",
                         "/api/v1/members",
                         "/api/v1/members/{id}",
                         "/api/v1/members/by-slug/{slug}",

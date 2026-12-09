@@ -268,7 +268,8 @@ class SchemaSquashIntegrationTest {
     try {
       Files.writeString(script, "CREATE TABLE app.followup_probe(id integer PRIMARY KEY);");
       var config =
-          flyway(database, false).locations("classpath:db/migration", "filesystem:" + directory);
+          flyway(database, false)
+              .locations(OriginalInitialSchema.location(), "filesystem:" + directory);
       assertThat(config.load().migrate().migrationsExecuted).isEqualTo(1);
       assertThat(config.load().migrate().migrationsExecuted).isZero();
       assertThat(

@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import './playlist-dialog.css'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/shared/ui/button'
 import { Dialog } from '@/shared/ui/dialog'
@@ -34,10 +35,23 @@ function PlaylistOption({
     }
   }
   return (
-    <div className="flex w-full shrink-0 items-center justify-between gap-3 py-2">
-      <h3 className="min-w-0 leading-6 wrap-anywhere">{playlist.name}</h3>
+    <div
+      className={`playlist-option flex w-full shrink-0 items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${playlist.containsSong ? 'playlist-option-added' : ''}`}
+    >
+      <div className="grid min-w-0 flex-1 gap-1">
+        <h3 className="text-[15px] font-bold leading-6 wrap-anywhere md:text-base">
+          {playlist.name}
+        </h3>
+        <p className="text-xs text-muted">
+          {playlist.containsSong
+            ? '이미 담긴 곡'
+            : playlist.containsSong === null
+              ? '확인 필요'
+              : '플레이리스트'}
+        </p>
+      </div>
       <Button
-        className="min-h-9 px-3 py-1.5"
+        className={`min-h-0 rounded-lg px-3 py-2 text-[13px] enabled:cursor-pointer ${playlist.containsSong === false ? 'playlist-dialog-primary' : 'playlist-dialog-tint'}`}
         variant={playlist.containsSong === false ? 'primary' : 'secondary'}
         disabled={disabled || saving || playlist.containsSong !== false}
         aria-label={`${playlist.name} ${playlist.containsSong ? '추가됨' : playlist.containsSong === null ? '확인 필요' : '추가하기'}`}
@@ -45,12 +59,12 @@ function PlaylistOption({
         onClick={() => void add()}
       >
         {playlist.containsSong
-          ? '추가됨 ✓'
+          ? '추가됨'
           : playlist.containsSong === null
             ? '확인 필요'
             : saving
               ? '저장 중…'
-              : '추가하기'}
+              : '+ 추가'}
       </Button>
     </div>
   )
@@ -68,6 +82,19 @@ export function PlaylistPicker({
   onClose: () => void
 }) {
   const [creating, setCreating] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
+  useEffect(() => () => clearTimeout(closeTimer.current), [])
+  function close() {
+    if (closeTimer.current !== undefined) return
+    setClosing(true)
+    closeTimer.current = setTimeout(
+      onClose,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180,
+    )
+  }
   const [formBusy, setFormBusy] = useState(false)
   const [error, setError] = useState<string>()
   const client = useQueryClient()
@@ -101,7 +128,7 @@ export function PlaylistPicker({
       const saved = await action.write({ kind: 'add', playlist, songId })
       if (saved) {
         notify('플레이리스트에 추가했어요.')
-        onClose()
+        close()
       }
     } catch (failure) {
       setError(playlistErrorMessage(failure))
@@ -110,48 +137,34 @@ export function PlaylistPicker({
   return (
     <Dialog
       labelledBy={titleId}
-      busy={busy}
-      onDismiss={onClose}
-      className={
-        creating
-          ? ''
-          : 'h-[min(505px,calc(100dvh-40px))] max-w-[492px] overflow-hidden'
-      }
+      busy={busy || closing}
+      onDismiss={close}
+      className={`playlist-dialog ${closing ? 'playlist-dialog-closing' : ''} w-[calc(100vw-32px)] max-w-[480px] ${creating ? 'overflow-x-hidden overflow-y-auto' : 'overflow-hidden'} p-[18px] md:p-6`}
     >
       <div
+        key={creating ? 'create' : 'select'}
+        inert={closing}
         className={
           creating
-            ? 'flex flex-col gap-4'
-            : 'flex h-full min-h-0 flex-col gap-4'
+            ? 'playlist-dialog-content flex flex-col gap-5'
+            : 'playlist-dialog-content flex max-h-[calc(100dvh-90px)] min-h-0 flex-col gap-3'
         }
       >
         <div className="flex w-full shrink-0 items-center gap-3">
           <h2
             id={titleId}
-            className={`min-w-0 flex-1 break-words font-bold leading-[1.5] ${creating ? 'text-2xl' : 'text-xl md:text-2xl'}`}
+            className={`min-w-0 flex-1 break-words font-bold leading-[1.5] text-[19px] md:text-[22px]`}
           >
-            {creating ? '새 플레이리스트' : '플레이리스트 추가'}
+            {creating ? '새 플레이리스트' : '플레이리스트에 추가'}
           </h2>
           {!creating && (
             <Button
-              size="icon"
-              className="border-0 bg-transparent"
+              className="min-h-0 rounded-lg border-0 bg-transparent p-2 text-[13px] text-muted enabled:cursor-pointer"
               aria-label="닫기"
-              disabled={busy}
-              onClick={onClose}
+              disabled={busy || closing}
+              onClick={close}
             >
-              <svg
-                aria-hidden="true"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              >
-                <path d="m6 6 12 12M18 6 6 18" />
-              </svg>
+              닫기
             </Button>
           )}
         </div>
@@ -163,10 +176,13 @@ export function PlaylistPicker({
             modal
             busyChanged={setFormBusy}
             onCancel={() => setCreating(false)}
-            onDone={onClose}
+            onDone={close}
           />
         ) : (
           <>
+            <p className="text-[13px] text-muted">
+              추가할 플레이리스트를 선택하세요.
+            </p>
             <div className="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-y-auto">
               {error && (
                 <p role="alert" className="text-sm text-error">
@@ -193,7 +209,7 @@ export function PlaylistPicker({
                     <PlaylistOption
                       key={playlist.id}
                       playlist={playlist}
-                      disabled={busy || query.isFetching}
+                      disabled={busy || closing || query.isFetching}
                       onAdd={add}
                     />
                   ))}
@@ -206,7 +222,7 @@ export function PlaylistPicker({
                   {query.hasNextPage && !query.isError && (
                     <Button
                       onClick={() => void query.fetchNextPage()}
-                      disabled={busy || query.isFetching}
+                      disabled={busy || closing || query.isFetching}
                     >
                       목록 더 보기
                     </Button>
@@ -216,11 +232,11 @@ export function PlaylistPicker({
             </div>
             {!denied && (
               <Button
-                className="min-h-9 self-start bg-transparent px-0 py-1.5"
-                disabled={busy}
+                className="playlist-dialog-tint min-h-11 w-full shrink-0 rounded-lg p-3 text-[13px] enabled:cursor-pointer"
+                disabled={busy || closing}
                 onClick={() => setCreating(true)}
               >
-                새 플레이리스트 추가하기
+                ＋ 새 플레이리스트
               </Button>
             )}
           </>

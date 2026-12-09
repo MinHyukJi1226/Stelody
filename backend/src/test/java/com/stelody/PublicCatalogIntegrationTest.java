@@ -2,12 +2,14 @@ package com.stelody;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.stelody.catalog.domain.SearchText;
+import com.stelody.searchcheck.SearchCheckWorker;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
@@ -35,6 +37,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -48,6 +51,8 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 @Tag("integration")
 class PublicCatalogIntegrationTest {
+  @MockitoBean SearchCheckWorker searchChecks;
+
   static final AtomicInteger SELECTS = new AtomicInteger();
 
   @TestConfiguration
@@ -783,6 +788,19 @@ class PublicCatalogIntegrationTest {
           .andExpect(jsonPath("$.fieldErrors[1].field").value("multipleParticipants"))
           .andExpect(jsonPath("$.fieldErrors[1].code").value("CONFLICTING_FILTER"));
     }
+  }
+
+  @Test
+  void onlySuccessfulDetailSelectionsRequestAnAsynchronousSearchCheck() throws Exception {
+    request("/api/v1/songs");
+    verifyNoInteractions(searchChecks);
+    request("/api/v1/songs/" + S1);
+    verify(searchChecks).request(S1);
+    request("/api/v1/songs/by-youtube/00000000101");
+    verify(searchChecks, times(2)).request(S1);
+    reset(searchChecks);
+    mvc.perform(get("/api/v1/songs/" + UUID.randomUUID())).andExpect(status().isNotFound());
+    verifyNoInteractions(searchChecks);
   }
 
   @Test

@@ -37,7 +37,11 @@ class InfrastructureIntegrationTest {
 
   @DynamicPropertySource
   static void databaseProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    registry.add(
+        "spring.datasource.url", () -> postgres.getJdbcUrl() + "?socketTimeout=2&connectTimeout=2");
+    registry.add("spring.datasource.hikari.connection-timeout", () -> "2000");
+    registry.add("spring.datasource.hikari.validation-timeout", () -> "1000");
+    registry.add("stelody.security.request-limit.enabled", () -> "true");
     registry.add("spring.datasource.username", () -> "stelody_app");
     registry.add("spring.datasource.password", () -> "test-runtime");
     registry.add("spring.flyway.user", () -> "stelody_migrator");
@@ -85,6 +89,67 @@ class InfrastructureIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("UP"))
         .andExpect(jsonPath("$.components").doesNotExist());
+  }
+
+  @Test
+  void databaseOutageDoesNotFailLivenessButFailsReadiness() throws Exception {
+    postgres.getDockerClient().stopContainerCmd(postgres.getContainerId()).withTimeout(0).exec();
+    try {
+      long started = System.nanoTime();
+      mvc.perform(get("/actuator/health/liveness"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.status").value("UP"))
+          .andExpect(jsonPath("$.components").doesNotExist());
+      assertThat(java.time.Duration.ofNanos(System.nanoTime() - started).toMillis())
+          .isLessThan(5000);
+      mvc.perform(get("/actuator/health/readiness"))
+          .andExpect(status().isServiceUnavailable())
+          .andExpect(jsonPath("$.status").value("DOWN"))
+          .andExpect(jsonPath("$.components").doesNotExist());
+    } finally {
+      postgres.getDockerClient().startContainerCmd(postgres.getContainerId()).exec();
+    }
+  }
+
+  @Test
+  void requestLimitRunsBeforeCsrfSessionCreation() throws Exception {
+    var existing =
+        new java.util.HashSet<>(
+            jdbc.queryForList("SELECT session_id FROM session.spring_session", String.class));
+    try {
+      for (int n = 0; n < 30; n++) {
+        var result =
+            mvc.perform(
+                    get("/api/v1/auth/csrf")
+                        .with(
+                            r -> {
+                              r.setRemoteAddr("192.0.2.123");
+                              return r;
+                            }))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(result.getResponse().getHeaders("Set-Cookie"))
+            .anyMatch(v -> v.startsWith("SESSION="));
+      }
+      var before = jdbc.queryForObject("SELECT count(*) FROM session.spring_session", Long.class);
+      mvc.perform(
+              get("/api/v1/auth/csrf")
+                  .with(
+                      r -> {
+                        r.setRemoteAddr("192.0.2.123");
+                        return r;
+                      }))
+          .andExpect(status().isTooManyRequests())
+          .andExpect(
+              org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                  .exists("Retry-After"));
+      assertThat(jdbc.queryForObject("SELECT count(*) FROM session.spring_session", Long.class))
+          .isEqualTo(before);
+    } finally {
+      jdbc.queryForList("SELECT session_id FROM session.spring_session", String.class).stream()
+          .filter(id -> !existing.contains(id))
+          .forEach(sessions::deleteById);
+    }
   }
 
   @Test

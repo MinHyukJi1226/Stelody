@@ -1,5 +1,5 @@
 import { test, expect, emptyPage } from './fixtures'
-import { detail, makeViews } from './song-detail-fixtures'
+import { detail } from './song-detail-fixtures'
 
 const youtubeId = detail.representativeVideo.youtubeId
 const song = { ...detail.song, youtubeId }
@@ -15,12 +15,9 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**/api/v1/songs/${song.id}`, (route) =>
     route.fulfill({ json: publicDetail }),
   )
-  await page.route(`**/api/v1/songs/${song.id}/views?*`, (route) =>
-    route.fulfill({ json: makeViews() }),
-  )
 })
 
-test('목록 링크와 직접 접속에 영상 ID를 사용하고 조회수는 곡 UUID로 조회한다', async ({
+test('목록 링크와 직접 접속에 영상 ID를 사용하고 통계 API는 호출하지 않는다', async ({
   page,
 }) => {
   const requests: string[] = []
@@ -40,9 +37,9 @@ test('목록 링크와 직접 접속에 영상 ID를 사용하고 조회수는 �
   ).toBeVisible()
   await expect(
     page.getByRole('img', { name: /누적 조회수 선 그래프/ }),
-  ).toBeVisible()
+  ).toHaveCount(0)
   expect(requests).toContain(`/api/v1/songs/by-youtube/${youtubeId}`)
-  expect(requests).toContain(`/api/v1/songs/${song.id}/views`)
+  expect(requests).not.toContain(`/api/v1/songs/${song.id}/views`)
   expect(requests).not.toContain(`/api/v1/songs/${song.id}`)
 })
 

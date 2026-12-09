@@ -1,6 +1,8 @@
 package com.stelody.collector.config;
 
 import com.stelody.collector.service.CollectorExecution;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -16,6 +18,7 @@ import org.springframework.core.env.Environment;
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("collector")
+@org.springframework.context.annotation.Import(com.stelody.monitoring.SentryConfiguration.class)
 public class CollectorConfiguration {
   @Bean
   CollectorRunner collectorRunner(Environment environment) {
@@ -47,6 +50,7 @@ public class CollectorConfiguration {
       try (var source = CollectorExecution.createDataSource(settings)) {
         exitCode = new CollectorExecution(settings, environment).execute(source, arguments);
       } catch (RuntimeException exception) {
+        BackendErrors.capture(Operation.COLLECTION_SETUP, exception);
         exitCode = 1;
         LOG.error("collector status=FAILED code=COLLECTOR_SETUP_FAILED");
       }

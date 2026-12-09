@@ -1,6 +1,8 @@
 package com.stelody.collector.push;
 
 import com.stelody.collector.repository.DiscoveryRepository.Channel;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.*;
@@ -108,6 +110,7 @@ public final class YouTubePushSubscriptions implements AutoCloseable {
             throw new IllegalStateException();
           // Verification, not the hub's acceptance response, establishes the lease.
         } catch (Exception e) {
+          BackendErrors.capture(Operation.PUSH_SUBSCRIPTION, e);
           pending.remove(id);
           if (e instanceof InterruptedException) Thread.currentThread().interrupt();
           LoggerFactory.getLogger(getClass())
@@ -116,6 +119,7 @@ public final class YouTubePushSubscriptions implements AutoCloseable {
         }
       }
     } catch (RuntimeException e) {
+      BackendErrors.capture(Operation.PUSH_SUBSCRIPTION, e);
       LoggerFactory.getLogger(getClass())
           .warn("youtube push subscription status=FAILED code=CHANNEL_LOOKUP_FAILED");
     }

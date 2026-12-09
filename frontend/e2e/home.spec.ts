@@ -933,7 +933,7 @@ test('메인 소식과 급상승을 API 값으로 표시하고 로그인 후 보
   )
   await page.route('**/api/v1/songs/trending?size=10', (route) =>
     route.fulfill({
-      json: { status: 'READY', items: [{ rank: 1, increase: 123123, song }] },
+      json: { status: 'READY', items: [{ song }] },
     }),
   )
   await page.goto('/')
@@ -968,7 +968,8 @@ test('메인 소식과 급상승을 API 값으로 표시하고 로그인 후 보
     'https://www.youtube.com/watch?v=next',
   )
   await expect(nextPremiere.locator('img')).toHaveCount(0)
-  await expect(page.getByText('+123,123회')).toBeVisible()
+  await expect(page.getByText('+123,123회')).toHaveCount(0)
+  await expect(page.getByText('최근 24시간 조회수 증가량')).toHaveCount(0)
   const rail = news.getByRole('group', { name: '조회수 달성' })
   const slide = () =>
     rail.evaluate((node) => Math.round(node.scrollTop / node.clientHeight))

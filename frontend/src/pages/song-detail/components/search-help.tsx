@@ -28,19 +28,21 @@ export function SearchHelp({ detail }: { detail: SongDetail }) {
     >
       <div className="flex min-w-0 flex-col gap-2 text-sm">
         <p className="font-medium text-brand">
-          {detail.searchHelp.visibility === 'DIFFICULT'
-            ? 'YouTube 검색에서 영상을 찾기 어려울 수 있습니다'
-            : 'YouTube에서 노래 찾아보기'}
+          YouTube 검색에서 영상을 찾기 어려울 수 있습니다
         </p>
         <p className="wrap-anywhere text-muted">
           권장 검색어: <span className="select-text">{recommended}</span>
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={copying} onClick={() => void copy()}>
+        <Button
+          className="bg-transparent enabled:cursor-pointer"
+          disabled={copying}
+          onClick={() => void copy()}
+        >
           {copying ? '복사 중…' : '검색어 복사'}
         </Button>
-        <Button asChild>
+        <Button asChild className="bg-transparent">
           <a
             href={`https://www.youtube.com/results?search_query=${encodeURIComponent(recommended)}`}
             target="_blank"

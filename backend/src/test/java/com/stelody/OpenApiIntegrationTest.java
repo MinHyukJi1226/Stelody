@@ -1,6 +1,7 @@
 package com.stelody;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,7 +45,7 @@ class OpenApiIntegrationTest {
 
   private JsonNode contract() throws Exception {
     return mapper.readTree(
-        mvc.perform(get("/v3/api-docs"))
+        mvc.perform(get("/v3/api-docs").with(user("admin").roles("ADMIN")))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -52,14 +53,48 @@ class OpenApiIntegrationTest {
   }
 
   @Test
-  void latestDetailViewsDocumentAdaptiveObservationsAndStablePublication() throws Exception {
+  void songMilestoneHistoryDocumentsRetentionAndPagination() throws Exception {
     var api = contract();
-    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}/get/description").asText())
-        .contains("추가 수집", "커서");
-    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}~1views/get/description").asText())
-        .contains("Asia/Seoul", "publicationId", "null");
-    assertThat(api.at("/paths/~1api~1v1~1songs~1milestones/get/description").asText())
-        .contains("최신 실제 관측값");
+    var op = api.at("/paths/~1api~1v1~1songs~1{id}~1milestones/get");
+    assertThat(op.path("description").asText())
+        .contains(
+            "36개월",
+            "실제 달성 시각",
+            "INVALID_MILESTONE_QUERY",
+            "MILESTONE_VIDEO_CHANGED",
+            "404",
+            "24시간");
+    var schema = api.at("/components/schemas/com.stelody.milestone.MilestoneDtos.History");
+    assertThat(schema.path("required").toString())
+        .contains(
+            "songId", "videoId", "youtubeId", "items", "nextCursor", "hasNext", "retentionMonths");
+  }
+
+  @Test
+  void currentCountsRemainWhileHistoryAndGrowthMetricsAreRemoved() throws Exception {
+    var api = contract();
+    assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isFalse();
+    var schemas = api.at("/components/schemas");
+    var card = schemas.path("com.stelody.song.dto.SongDtos.Card").path("properties");
+    assertThat(card.has("viewCount")).isTrue();
+    assertThat(card.has("viewsObservedAt")).isTrue();
+    var approaching =
+        schemas.path("com.stelody.milestone.MilestoneDtos.Approaching").path("properties");
+    assertThat(approaching.has("target")).isTrue();
+    assertThat(approaching.has("viewCount")).isTrue();
+    assertThat(
+            schemas
+                .path("com.stelody.milestone.MilestoneDtos.Achievement")
+                .path("properties")
+                .has("target"))
+        .isTrue();
+    var rising =
+        schemas
+            .path("com.stelody.statistics.dto.StatisticsDtos.PublicRisingItem")
+            .path("properties");
+    assertThat(rising.has("song")).isTrue();
+    assertThat(rising.has("increase")).isFalse();
+    assertThat(rising.has("rank")).isFalse();
   }
 
   @Test
@@ -78,7 +113,7 @@ class OpenApiIntegrationTest {
     assertThat(operation.path("security").isEmpty()).isTrue();
     assertThat(operation.path("description").asText()).contains("404", "song.id", "11자");
     assertThat(api.path("paths").has("/api/v1/songs/{id}")).isTrue();
-    assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isTrue();
+    assertThat(api.path("paths").has("/api/v1/songs/{id}/views")).isFalse();
     assertThat(
             api.path("components")
                 .path("schemas")
@@ -1047,14 +1082,15 @@ class OpenApiIntegrationTest {
     assertThat(schemas.path("com.stelody.song.dto.SongDtos.Page").path("required").toString())
         .contains("items", "nextCursor", "hasNext", "totalCount");
     var card = schemas.path("com.stelody.song.dto.SongDtos.Card").path("properties");
-    assertThat(card.path("viewCount").path("type").toString()).contains("integer", "null");
+    assertThat(card.has("viewCount")).isTrue();
+    assertThat(card.has("viewsObservedAt")).isTrue();
     assertThat(card.path("work").path("anyOf").toString()).contains("SongDtos.Work", "null");
     assertThat(card.path("work").has("$ref")).isFalse();
     var audit = schemas.path("com.stelody.admin.dto.CatalogAdminDtos.Audit").path("properties");
     assertThat(audit.path("before").path("type").toString()).contains("object", "array", "null");
     assertThat(audit.path("after").path("type").toString()).contains("object", "array", "null");
     assertThat(schemas.path("com.stelody.song.dto.SongDtos.Card").path("required").toString())
-        .contains("id", "title", "work", "viewCount");
+        .contains("id", "title", "work", "viewCount", "viewsObservedAt");
     var input = schemas.path("com.stelody.export.dto.ExportDtos.Create");
     assertThat(input.path("required").toString()).contains("requestId", "version");
     assertThat(input.path("properties").path("requestId").path("format").asText())
@@ -1276,7 +1312,8 @@ class OpenApiIntegrationTest {
     assertThat(size.path("minimum").asInt()).isEqualTo(1);
     assertThat(size.path("maximum").asInt()).isEqualTo(20);
     assertThat(size.path("default").asInt()).isEqualTo(6);
-    mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk());
+    mvc.perform(get("/v3/api-docs.yaml").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
   }
 
   @Test
@@ -1312,11 +1349,32 @@ class OpenApiIntegrationTest {
   }
 
   @Test
+  void publicReadLimitsAreDocumentedWithoutLimitingOAuthCallbacks() throws Exception {
+    var api = contract();
+    for (var path : new String[] {"/api/v1/songs", "/api/v1/members", "/api/v1/auth/csrf"}) {
+      var response = api.path("paths").path(path).path("get").path("responses").path("429");
+      assertThat(response.path("description").asText()).contains("RATE_LIMIT_EXCEEDED");
+      assertThat(response.path("headers").has("Retry-After")).isTrue();
+    }
+    assertThat(
+            api.path("paths")
+                .path("/api/v1/auth/callback/google")
+                .path("get")
+                .path("responses")
+                .has("429"))
+        .isFalse();
+  }
+
+  @Test
   void servesSwaggerAssetsWithoutOpeningAccountOrAdministration() throws Exception {
-    mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
-    mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
-    mvc.perform(get("/swagger-ui/swagger-ui-bundle.js")).andExpect(status().isOk());
-    mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk());
+    mvc.perform(get("/swagger-ui.html").with(user("admin").roles("ADMIN")))
+        .andExpect(status().is3xxRedirection());
+    mvc.perform(get("/swagger-ui/index.html").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
+    mvc.perform(get("/swagger-ui/swagger-ui-bundle.js").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
+    mvc.perform(get("/v3/api-docs/swagger-config").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk());
     mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
     mvc.perform(get("/api/v1/admin/members")).andExpect(status().isUnauthorized());
   }

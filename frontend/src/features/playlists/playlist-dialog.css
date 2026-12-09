@@ -1,0 +1,119 @@
+.playlist-dialog {
+  --pd-panel: #fff;
+  --pd-line: #e1e5ed;
+  --pd-subtle: #f7f8fb;
+  --pd-input: #f7f8fb;
+  --pd-primary: #5938ca;
+  --pd-tint: #eee9fc;
+  --pd-accent: #5938ca;
+  background: var(--pd-panel);
+  border-color: var(--pd-line);
+  box-shadow: 0 12px 16px rgb(10 15 31 / 18%);
+}
+.playlist-dialog::backdrop {
+  background: rgb(13 18 33 / 54%);
+}
+.playlist-option {
+  border-color: var(--pd-line);
+  background: var(--pd-panel);
+}
+.playlist-option-added,
+.playlist-dialog-cancel {
+  background: var(--pd-subtle);
+  border-color: var(--pd-line);
+}
+.playlist-dialog-input {
+  background: var(--pd-input);
+  border-color: var(--pd-line);
+}
+.playlist-dialog-primary {
+  background: var(--pd-primary);
+  color: #fff;
+}
+.playlist-dialog-tint {
+  background: var(--pd-tint);
+  color: var(--pd-accent);
+}
+:root[data-theme='dark'] .playlist-dialog {
+  --pd-panel: #191e2e;
+  --pd-line: #34394c;
+  --pd-subtle: #20263a;
+  --pd-input: #141929;
+  --pd-primary: #8063e0;
+  --pd-tint: #343052;
+  --pd-accent: #c1adff;
+  box-shadow: 0 12px 16px rgb(10 15 31 / 40%);
+}
+:root[data-theme='dark'] .playlist-dialog::backdrop {
+  background: rgb(13 18 33 / 66%);
+}
+
+.playlist-dialog[open] {
+  animation: playlist-dialog-enter 200ms ease-out both;
+}
+.playlist-dialog[open]::backdrop {
+  animation: playlist-backdrop-enter 200ms ease-out both;
+}
+.playlist-dialog[open].playlist-dialog-closing {
+  animation: playlist-dialog-exit 180ms ease-in both;
+  pointer-events: none;
+}
+.playlist-dialog[open].playlist-dialog-closing::backdrop {
+  animation: playlist-backdrop-exit 180ms ease-in both;
+}
+.playlist-dialog-content {
+  animation: playlist-content-enter 160ms ease-out both;
+}
+@keyframes playlist-dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes playlist-dialog-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes playlist-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes playlist-backdrop-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes playlist-content-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playlist-dialog[open],
+  .playlist-dialog[open]::backdrop,
+  .playlist-dialog[open].playlist-dialog-closing,
+  .playlist-dialog[open].playlist-dialog-closing::backdrop,
+  .playlist-dialog-content {
+    animation: none;
+  }
+}

@@ -102,7 +102,7 @@ it.each([0, 1])(
       })
       expect(screen.getAllByText('저장 중…')).toHaveLength(1)
       expect(target).toHaveAttribute('aria-busy', 'true')
-      expect(other).toHaveTextContent('추가하기')
+      expect(other).toHaveTextContent('+ 추가')
       expect(other).toHaveAttribute('aria-busy', 'false')
       expect(other).toBeDisabled()
       await user.click(other)
@@ -110,7 +110,7 @@ it.each([0, 1])(
       expect(requests).toHaveLength(1)
       finish()
       await waitFor(() => expect(target).toBeEnabled())
-      expect(target).toHaveTextContent('추가하기')
+      expect(target).toHaveTextContent('+ 추가')
       expect(other).toBeEnabled()
       expect(screen.queryByText('저장 중…')).not.toBeInTheDocument()
       expect(screen.getByRole('alert')).toHaveTextContent(

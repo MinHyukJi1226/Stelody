@@ -7,6 +7,69 @@
   },
   "servers": [{ "url": "/" }],
   "paths": {
+    "/api/v1/songs/{id}/milestones": {
+      "get": {
+        "description": "익명 읽기 전용입니다. 공개 곡의 현재 대표 영상에 대해 최근 36개월(UTC 달력 기준) 이내 실제 감지한 달성 목표를 target 내림차순으로 제공합니다. size 기본 20·범위 1~100이며 nextCursor로 추가 조회합니다. 목표는 10만 회 간격이고 detectedAt은 실제 달성 시각이 아닌 서버 확인 시각입니다. 첫 관측 이전·기존 삭제 이력은 복원하지 않으며 조회수 감소에도 과거의 실제 감지 기록은 유지합니다. 같은 영상·목표는 보관 중 중복되지 않습니다. 메인 달성 소식의 24시간·최신 10곡 정책은 유지합니다. 기록 없음은 200 items=[]·hasNext=false·nextCursor=null이며 저장소 장애를 빈 결과로 처리하지 않습니다. 잘못된 size·커서·다른 곡 커서는 400 INVALID_MILESTONE_QUERY, 대표 영상 변경 후 기존 커서는 409 MILESTONE_VIDEO_CHANGED로 처음부터 재조회합니다. 비공개·숨김·미등록 등 일반 공개 카탈로그 조건에 맞지 않는 곡은 404 CATALOG_NOT_FOUND입니다. 조회로 외부 API 호출이나 수집을 실행하지 않으며 계정 로그인·YouTube 소유자 권한을 요구하지 않습니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
+        "operationId": "get_songs_id_milestones",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1
+            }
+          },
+          {
+            "description": "직전 응답의 nextCursor를 그대로 전달합니다. 필터와 정렬 조건을 유지합니다.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.stelody.milestone.MilestoneDtos.History"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다."
+          }
+        },
+        "security": [],
+        "summary": "곡별 대표 영상의 달성 이력",
+        "tags": ["공개 카탈로그"]
+      }
+    },
     "/api/v1/me/playlists/by-public-id/{publicId}": {
       "get": {
         "description": "publicId는 대소문자를 구분하는 영문·숫자 10자입니다. 로그인한 소유자의 목록만 기존 UUID 상세와 같은 응답으로 반환합니다. 형식 오류·미등록·다른 사용자의 목록은 모두 404 PLAYLIST_NOT_FOUND입니다. 조회는 읽기 전용이며 세션 만료 등 개인 API 오류 계약을 유지합니다. 응답 id는 기존 항목·변경·내보내기 API에 사용하는 UUID입니다.\n\n현재 로그인 계정의 자료만 접근합니다. 업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
@@ -7192,7 +7255,7 @@
     },
     "/api/v1/songs/milestones": {
       "get": {
-        "description": "10만 회부터 10만 회 간격의 목표입니다. approaching은 다음 목표까지 5000회 이하로 남은 공개 대표 영상이며 남은 횟수·곡 ID 순입니다. achievements는 감지 후 24시간 이내 달성 소식입니다. 곡별 가장 최근 달성 한 건을 남기고, 감지 시각이 같으면 가장 높은 목표를 선택합니다. 곡별로 합친 뒤 감지 시각·목표 내림차순으로 최신 10곡을 제공합니다. 최초 관측은 기준점만 만들고 과거 달성은 생성하지 않습니다. 조회수 감소 후 같은 목표를 다시 넘겨도 중복 생성하지 않습니다. 30일간 관측이 없으면 기준점을 폐기하고 다음 관측을 새 기준점으로 사용합니다. 비공개·이용 불가·숨김·대표 영상 교체·수집 제외 채널은 소식에서 제외합니다. 최대 2시간 이내 실제 관측만 제공합니다. DISABLED는 기능 비활성, PENDING은 유효한 관측 없음, READY는 조회 가능 상태이며 두 배열이 비어 있을 수 있습니다. detectedAt은 실제 달성 시각이 아닌 서버 확인 시각입니다. 예상 도달 시각은 내부 조회 주기 조절에만 사용하며 사용자에게 확정 시각으로 제공하지 않습니다. 추가 조회는 임박 영상만 1·10·60분으로 조절하며 API 장애·한도·서버 휴면·유튜브 집계 지연에 따라 늦어질 수 있습니다. 읽기 전용이며 이 GET 요청으로 외부 조회·수집을 실행하지 않습니다. 기존 곡 카드의 viewCount는 정각 수집 기준이고 approaching.viewCount·observedAt은 별도의 최신 확인값입니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
+        "description": "10만 회부터 10만 회 간격의 목표입니다. approaching은 목표 target·현재 조회수 viewCount·확인 시각 observedAt을 제공합니다. 다음 목표까지 5000회 이하로 남은 공개 대표 영상이며 남은 횟수·곡 ID 순입니다. achievements는 감지 후 24시간 이내 달성 소식입니다. 곡별 가장 최근 달성 한 건을 남기고, 감지 시각이 같으면 가장 높은 목표를 선택합니다. 곡별로 합친 뒤 감지 시각·목표 내림차순으로 최신 10곡을 제공합니다. 최초 관측은 기준점만 만들고 과거 달성은 생성하지 않습니다. 조회수 감소 후 같은 목표를 다시 넘겨도 중복 생성하지 않습니다. 30일간 관측이 없으면 기준점을 폐기하고 다음 관측을 새 기준점으로 사용합니다. 비공개·이용 불가·숨김·대표 영상 교체·채널 연결 여부와 무관하게 소식에 포함합니다. 최대 2시간 이내 실제 관측만 제공합니다. DISABLED는 기능 비활성, PENDING은 유효한 관측 없음, READY는 조회 가능 상태이며 두 배열이 비어 있을 수 있습니다. detectedAt은 실제 달성 시각이 아닌 서버 확인 시각입니다. 예상 도달 시각은 내부 조회 주기 조절에만 사용하며 사용자에게 확정 시각으로 제공하지 않습니다. 추가 조회는 임박 영상만 1·10·60분으로 조절하며 API 장애·한도·서버 휴면·유튜브 집계 지연에 따라 늦어질 수 있습니다. 읽기 전용이며 이 GET 요청으로 외부 조회·수집을 실행하지 않습니다. 소식에 포함된 곡 카드와 곡 상세의 조회수는 정각·추가 확인 중 최신 실제 관측값을 사용합니다. 목록 정렬과 커서는 정각 공개 집계 기준을 유지합니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
         "operationId": "get_songs_milestones",
         "responses": {
           "200": {
@@ -7208,7 +7271,9 @@
           "default": {
             "content": {
               "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ApiProblem" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
               }
             },
             "description": "요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다."
@@ -7264,7 +7329,7 @@
     },
     "/api/v1/songs/trending": {
       "get": {
-        "description": "현재 집계 조회수에서 집계 시각 24시간 전까지의 마지막 관측 조회수를 뺀 증가량 순입니다. 수집 누락 시 30일 보관 범위의 이전 기록을 사용하므로 실제 비교 기간은 24시간보다 길 수 있습니다. 실제 비교 시각은 startObservedAt/endObservedAt으로 반환합니다. 공개 24시간 미만인 영상은 24시간 전 비교 기록이 없으면 공개 후 첫 관측과 최신 관측의 증가량을 사용합니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
+        "description": "현재 집계 조회수에서 집계 시각 24시간 전까지의 마지막 관측 조회수를 뺀 증가량 순입니다. 수집 누락 시 30일 보관 범위의 이전 기록을 사용하므로 실제 비교 기간은 24시간보다 길 수 있습니다. 조회수·증가량·숫자 순위는 반환하지 않고 곡 목록만 제공합니다. 공개 24시간 미만인 영상은 24시간 전 비교 기록이 없으면 공개 후 첫 관측과 최신 관측의 증가량을 사용합니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
         "operationId": "get_songs_trending",
         "parameters": [
           {
@@ -7285,7 +7350,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/com.stelody.statistics.dto.StatisticsDtos.Trending"
+                  "$ref": "#/components/schemas/com.stelody.statistics.dto.StatisticsDtos.PublicTrending"
                 }
               }
             },
@@ -7294,7 +7359,9 @@
           "default": {
             "content": {
               "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ApiProblem" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
               }
             },
             "description": "요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다."
@@ -7365,14 +7432,17 @@
     },
     "/api/v1/songs/{id}": {
       "get": {
-        "description": "relatedSongs는 같은 원곡의 다른 멤버 커버만 반환합니다. 조건 적용 후 최신순 최대 6개이며 페이지 조회는 지원하지 않습니다. 원곡 정보나 일치하는 커버가 없으면 빈 배열입니다. 상세 조건은 relatedSongs 명세를 참고합니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
+        "description": "song.viewCount·viewsObservedAt은 현재 대표 영상의 정각·추가 수집 중 최신 실제 관측값을 함께 반환합니다. 최대 30일 보관 범위에서 미래·이용 불가 추가 관측은 제외하고 조회수 감소도 반영합니다. 목록·relatedSongs·조회수 정렬·커서는 정각 공개 집계 기준입니다. relatedSongs는 같은 원곡의 다른 멤버 커버만 반환합니다. 조건 적용 후 최신순 최대 6개이며 페이지 조회는 지원하지 않습니다. 원곡 정보나 일치하는 커버가 없으면 빈 배열입니다. 상세 조건은 relatedSongs 명세를 참고합니다.\n\n업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
         "operationId": "get_songs_id",
         "parameters": [
           {
             "in": "path",
             "name": "id",
             "required": true,
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -7389,7 +7459,9 @@
           "default": {
             "content": {
               "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ApiProblem" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
               }
             },
             "description": "요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다."
@@ -7397,54 +7469,6 @@
         },
         "security": [],
         "summary": "공개 곡 상세",
-        "tags": ["공개 카탈로그"]
-      }
-    },
-    "/api/v1/songs/{id}/views": {
-      "get": {
-        "description": "업무 오류는 application/problem+json의 code와 traceId로 확인합니다.",
-        "operationId": "get_songs_id_views",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": { "type": "string", "format": "uuid" }
-          },
-          {
-            "in": "query",
-            "name": "days",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 7,
-              "enum": [7, 30]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.stelody.statistics.dto.StatisticsDtos.Views"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ApiProblem" }
-              }
-            },
-            "description": "요청 검증·업무 조건·외부 연동 오류. HTTP 상태와 code를 확인하세요. 로그인 상태 확인·복구 중 저장소 장애는 모든 API에서 503 LOGIN_STORAGE_UNAVAILABLE일 수 있으며 로그인 해제나 업무 성공으로 처리하지 않습니다."
-          }
-        },
-        "security": [],
-        "summary": "대표 영상의 일별 조회수 추이",
         "tags": ["공개 카탈로그"]
       }
     },
@@ -7544,6 +7568,68 @@
   },
   "components": {
     "schemas": {
+      "com.stelody.milestone.MilestoneDtos.History": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.stelody.milestone.MilestoneDtos.HistoryItem"
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          },
+          "retentionMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "songId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "videoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "youtubeId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "hasNext",
+          "items",
+          "nextCursor",
+          "retentionMonths",
+          "songId",
+          "videoId",
+          "youtubeId"
+        ]
+      },
+      "com.stelody.milestone.MilestoneDtos.HistoryItem": {
+        "type": "object",
+        "properties": {
+          "detectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "서버가 목표 돌파를 처음 확인한 시각이며 실제 달성 시각이 아닙니다."
+          },
+          "target": {
+            "type": "integer",
+            "format": "int64",
+            "description": "10만 회부터 10만 회 간격의 달성 목표입니다."
+          }
+        },
+        "required": ["detectedAt", "target"]
+      },
       "ApiProblem": {
         "type": "object",
         "properties": {
@@ -9959,112 +10045,37 @@
         },
         "required": ["hasNext", "items", "nextCursor"]
       },
-      "com.stelody.statistics.dto.StatisticsDtos.Point": {
+      "com.stelody.statistics.dto.StatisticsDtos.PublicRisingItem": {
         "type": "object",
         "properties": {
-          "date": { "type": "string", "format": "date" },
-          "observedAt": { "type": ["string", "null"], "format": "date-time" },
-          "source": { "type": ["string", "null"] },
-          "viewCount": { "type": ["integer", "null"], "format": "int64" }
-        },
-        "required": ["date", "observedAt", "source", "viewCount"]
-      },
-      "com.stelody.statistics.dto.StatisticsDtos.RisingItem": {
-        "type": "object",
-        "properties": {
-          "endObservedAt": { "type": "string", "format": "date-time" },
-          "endViewCount": { "type": "integer", "format": "int64" },
-          "increase": { "type": "integer", "format": "int64" },
-          "rank": { "type": "integer", "format": "int32" },
           "song": {
             "$ref": "#/components/schemas/com.stelody.song.dto.SongDtos.Card"
-          },
-          "startObservedAt": { "type": "string", "format": "date-time" },
-          "startViewCount": { "type": "integer", "format": "int64" }
+          }
         },
-        "required": [
-          "endObservedAt",
-          "endViewCount",
-          "increase",
-          "rank",
-          "song",
-          "startObservedAt",
-          "startViewCount"
-        ]
+        "required": ["song"]
       },
-      "com.stelody.statistics.dto.StatisticsDtos.Trending": {
+      "com.stelody.statistics.dto.StatisticsDtos.PublicTrending": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.stelody.statistics.dto.StatisticsDtos.RisingItem"
+              "$ref": "#/components/schemas/com.stelody.statistics.dto.StatisticsDtos.PublicRisingItem"
             }
           },
-          "metricSource": { "type": "string" },
-          "periodHours": { "type": "integer", "format": "int32" },
-          "publicationId": { "type": ["string", "null"], "format": "uuid" },
-          "referenceAt": { "type": ["string", "null"], "format": "date-time" },
-          "status": { "type": "string" },
-          "toleranceMinutes": {
-            "type": "integer",
-            "format": "int32",
-            "description": "고정 비교 허용 폭을 두지 않아 0을 반환합니다. 30일 보관 기록 중 24시간 전 이전의 마지막 관측을 사용합니다."
+          "publicationId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "referenceAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
           }
         },
-        "required": [
-          "items",
-          "metricSource",
-          "periodHours",
-          "publicationId",
-          "referenceAt",
-          "status",
-          "toleranceMinutes"
-        ]
-      },
-      "com.stelody.statistics.dto.StatisticsDtos.Views": {
-        "type": "object",
-        "properties": {
-          "collectionStartedAt": {
-            "type": ["string", "null"],
-            "format": "date-time"
-          },
-          "days": { "type": "integer", "format": "int32" },
-          "endDate": { "type": "string", "format": "date" },
-          "latestObservedAt": {
-            "type": ["string", "null"],
-            "format": "date-time"
-          },
-          "latestViewCount": { "type": ["integer", "null"], "format": "int64" },
-          "points": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/com.stelody.statistics.dto.StatisticsDtos.Point"
-            }
-          },
-          "publicationId": { "type": ["string", "null"], "format": "uuid" },
-          "publishedAt": { "type": ["string", "null"], "format": "date-time" },
-          "songId": { "type": "string", "format": "uuid" },
-          "startDate": { "type": "string", "format": "date" },
-          "timeZone": { "type": "string" },
-          "videoId": { "type": "string", "format": "uuid" },
-          "youtubeId": { "type": "string" }
-        },
-        "required": [
-          "collectionStartedAt",
-          "days",
-          "endDate",
-          "latestObservedAt",
-          "latestViewCount",
-          "points",
-          "publicationId",
-          "publishedAt",
-          "songId",
-          "startDate",
-          "timeZone",
-          "videoId",
-          "youtubeId"
-        ]
+        "required": ["items", "publicationId", "referenceAt", "status"]
       },
       "com.stelody.user.controller.WithdrawalController.Authorization": {
         "type": "object",

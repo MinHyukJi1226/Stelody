@@ -61,6 +61,7 @@ class MilestoneIntegrationTest {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired com.stelody.statistics.service.ViewStatisticsService statistics;
   @Autowired ObjectMapper mapper;
   @Autowired JdbcTemplate runtime;
   @Autowired MilestoneService service;
@@ -201,8 +202,8 @@ class MilestoneIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.status").value("READY"))
-        .andExpect(jsonPath("$.approaching[0].target").value(100_000))
         .andExpect(jsonPath("$.approaching[0].viewCount").value(95_000))
+        .andExpect(jsonPath("$.approaching[0].target").value(100_000))
         .andExpect(jsonPath("$.approaching[0].song.viewCount").value(95_000));
     writer.update("UPDATE app.song_entry SET visibility='HIDDEN' WHERE id=?", song(1));
     assertThat(service.feed().approaching()).isEmpty();
@@ -230,11 +231,11 @@ class MilestoneIntegrationTest {
   }
 
   @Test
-  void eventsAreLimitedToTenAndTwentyFourHoursAndCleanupRebaselinesOldState() {
+  void historyKeepsAllCrossedStepsForThirtySixMonthsWhileHomepageUsesTwentyFourHours() {
     seed(1);
     observe(1, 90_000, NOW.minusSeconds(200));
     observe(1, 2_000_000, NOW.minusSeconds(100));
-    assertThat(events()).isEqualTo(10);
+    assertThat(events()).isEqualTo(20);
     assertThat(service.feed().achievements())
         .extracting(MilestoneDtos.Achievement::target)
         .containsExactly(2_000_000L);
@@ -244,6 +245,10 @@ class MilestoneIntegrationTest {
         "UPDATE app.view_milestone_state SET observed_at=observed_at-interval '31 days'");
     repo.cleanup(NOW);
     observe(1, 3_000_000, NOW);
+    assertThat(events()).isEqualTo(20); // Rebaseline does not invent new historical steps.
+    writer.execute(
+        "UPDATE app.view_milestone_event SET detected_at=detected_at-interval '37 months'");
+    repo.cleanup(NOW);
     assertThat(events()).isZero();
   }
 
@@ -265,6 +270,85 @@ class MilestoneIntegrationTest {
             song(3));
     assertThat(achievements.getFirst().target()).isEqualTo(400_000);
     assertThat(achievements.getFirst().detectedAt()).isEqualTo(NOW);
+  }
+
+  @Test
+  void songHistoryPagesAllStepsWithoutInventingDatesOrExposingOtherSongs() throws Exception {
+    seed(1);
+    seed(2);
+    observe(1, 90_000, NOW.minusSeconds(200));
+    observe(1, 350_000, NOW.minusSeconds(100));
+    observe(2, 90_000, NOW.minusSeconds(200));
+    observe(2, 500_000, NOW.minusSeconds(100));
+    var result =
+        mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("size", "2"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.retentionMonths").value(36))
+            .andExpect(jsonPath("$.items[0].target").value(300_000))
+            .andExpect(jsonPath("$.items[1].target").value(200_000))
+            .andExpect(jsonPath("$.items[0].detectedAt").value(NOW.minusSeconds(100).toString()))
+            .andExpect(jsonPath("$.hasNext").value(true))
+            .andReturn();
+    String cursor =
+        mapper.readTree(result.getResponse().getContentAsString()).path("nextCursor").asText();
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("cursor", cursor))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].target").value(100_000))
+        .andExpect(jsonPath("$.hasNext").value(false))
+        .andExpect(jsonPath("$.nextCursor").isEmpty());
+    mvc.perform(get("/api/v1/songs/" + song(2) + "/milestones").param("cursor", cursor))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_MILESTONE_QUERY"));
+    UUID replacement = UUID.randomUUID();
+    writer.update(
+        "INSERT INTO app.video(id,song_id,youtube_id,video_kind,availability,source_title,published_at) VALUES(?,?,'HistoryNew1','OFFICIAL_COVER','PUBLIC','test',?)",
+        replacement,
+        song(1),
+        ts(NOW.minusSeconds(86400)));
+    writer.update(
+        "UPDATE app.song_entry SET representative_video_id=? WHERE id=?", replacement, song(1));
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("cursor", cursor))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("MILESTONE_VIDEO_CHANGED"));
+  }
+
+  @Test
+  void historyFiltersExpiredAndFutureEventsEvenBeforeCleanupAndKeepsBoundary() throws Exception {
+    seed(1);
+    var cutoff = MilestonePolicy.historyCutoff(NOW);
+    writer.update(
+        "INSERT INTO app.view_milestone_event(video_id,target,detected_at) VALUES(?,100000,?),(?,200000,?),(?,300000,?)",
+        video(1),
+        ts(cutoff.minusSeconds(1)),
+        video(1),
+        ts(cutoff),
+        video(1),
+        ts(NOW.plusSeconds(1)));
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].target").value(200_000));
+    repo.cleanup(NOW);
+    assertThat(events()).isEqualTo(2);
+  }
+
+  @Test
+  void historyEmptyAndInvalidAndHiddenAreDifferentResults() throws Exception {
+    seed(1);
+    observe(1, 1_000_000, NOW); // First observation is a baseline, not a million-view event.
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    for (String size : List.of("0", "101", "text"))
+      mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("size", size))
+          .andExpect(status().isBadRequest());
+    for (String cursor : List.of("", "bad-cursor", "x".repeat(257)))
+      mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones").param("cursor", cursor))
+          .andExpect(status().isBadRequest());
+    writer.update("UPDATE app.song_entry SET visibility='HIDDEN' WHERE id=?", song(1));
+    mvc.perform(get("/api/v1/songs/" + song(1) + "/milestones")).andExpect(status().isNotFound());
   }
 
   @Test
@@ -396,17 +480,18 @@ class MilestoneIntegrationTest {
     observe(1, 400_821, NOW);
     mvc.perform(get("/api/v1/songs/" + song(1)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.song.viewCount").value(400_821))
+        .andExpect(jsonPath("$.song.viewCount").value(400821))
         .andExpect(jsonPath("$.song.viewsObservedAt").value(NOW.toString()));
     mvc.perform(get("/api/v1/songs/by-youtube/" + youtube(1)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.song.viewCount").value(400_821));
-    mvc.perform(get("/api/v1/songs/" + song(1) + "/views"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.latestViewCount").value(400_821))
-        .andExpect(jsonPath("$.latestObservedAt").value(NOW.toString()))
-        .andExpect(jsonPath("$.points[6].viewCount").value(400_821));
+        .andExpect(jsonPath("$.song.viewCount").value(400821));
+    assertThat(statistics.views(song(1), 7).latestViewCount()).isEqualTo(400_821);
+    assertThat(statistics.views(song(1), 7).points().get(6).viewCount()).isEqualTo(400_821);
     assertThat(service.feed().achievements().getFirst().song().viewCount()).isEqualTo(400_821);
+    mvc.perform(get("/api/v1/songs/milestones"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.achievements[0].target").value(400_000))
+        .andExpect(jsonPath("$.achievements[0].song.viewCount").value(400_821));
     assertThat(
             writer.queryForObject(
                 "SELECT view_count FROM app.published_video_view WHERE video_id=?",
@@ -418,9 +503,7 @@ class MilestoneIntegrationTest {
         .andExpect(jsonPath("$.items[0].viewCount").value(399_083));
     // Existing adaptive observations from before this deployment are readable too.
     writer.execute("DELETE FROM app.daily_video_view");
-    mvc.perform(get("/api/v1/songs/" + song(1) + "/views"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.points[6].viewCount").value(400_821));
+    assertThat(statistics.views(song(1), 7).points().get(6).viewCount()).isEqualTo(400_821);
   }
 
   @Test
@@ -434,24 +517,22 @@ class MilestoneIntegrationTest {
     observe(1, 900_000, NOW.minusSeconds(30)); // Replay cannot roll back newer state or daily data.
     mvc.perform(get("/api/v1/songs/" + song(1)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.song.viewCount").value(400_000));
-    mvc.perform(get("/api/v1/songs/" + song(1) + "/views"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.points[5].viewCount").value(500_000))
-        .andExpect(jsonPath("$.points[6].viewCount").value(400_000));
+        .andExpect(jsonPath("$.song.viewCount").value(400000));
+    assertThat(statistics.views(song(1), 7).points().get(5).viewCount()).isEqualTo(500_000);
+    assertThat(statistics.views(song(1), 7).points().get(6).viewCount()).isEqualTo(400_000);
     writer.update("UPDATE app.view_milestone_state SET observed_at=?", ts(NOW.plusSeconds(60)));
     mvc.perform(get("/api/v1/songs/" + song(1)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.song.viewCount").value(450_000));
+        .andExpect(jsonPath("$.song.viewCount").value(450000));
     writer.update(
         "UPDATE app.view_milestone_state SET observed_at=?", ts(NOW.minusSeconds(31L * 86400)));
     mvc.perform(get("/api/v1/songs/" + song(1)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.song.viewCount").value(450_000));
+        .andExpect(jsonPath("$.song.viewCount").value(450000));
     writer.update("UPDATE app.view_milestone_state SET observed_at=?,available=false", ts(NOW));
     mvc.perform(get("/api/v1/songs/" + song(1)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.song.viewCount").value(450_000));
+        .andExpect(jsonPath("$.song.viewCount").value(450000));
   }
 
   @Test

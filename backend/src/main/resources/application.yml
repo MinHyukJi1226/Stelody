@@ -49,8 +49,25 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
 
 stelody:
+  monitoring:
+    sentry-enabled: ${SENTRY_ENABLED:false}
+    sentry-dsn: ${SENTRY_DSN:}
+    environment: ${SENTRY_ENVIRONMENT:development}
+    release: ${SENTRY_RELEASE:${RENDER_GIT_COMMIT:}}
+  search-check:
+    enabled: ${SEARCH_CHECK_ENABLED:false}
+    daily-limit: ${SEARCH_CHECK_DAILY_LIMIT:0}
+    consecutive-misses: ${SEARCH_CHECK_CONSECUTIVE_MISSES:3}
+    interval: ${SEARCH_CHECK_INTERVAL:24h}
   collector:
     enabled: ${COLLECTOR_ENABLED:false}
     scheduled-enabled: ${COLLECTOR_SCHEDULED_ENABLED:false}

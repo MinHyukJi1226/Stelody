@@ -13,6 +13,8 @@ server:
       max: 30
       min-spare: 2
 stelody:
+  monitoring:
+    environment: ${SENTRY_ENVIRONMENT:production}
   hosting:
     self-keep-alive-enabled: ${SELF_KEEP_ALIVE_ENABLED:false}
   auth:

@@ -5,6 +5,8 @@ import com.stelody.collector.domain.CollectionBudget;
 import com.stelody.collector.domain.CollectionFailure;
 import com.stelody.collector.repository.RegisteredVideoMetadataRepository;
 import com.stelody.collector.youtube.YouTubeVideoClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.time.Clock;
 import java.time.Duration;
 import javax.sql.DataSource;
@@ -35,6 +37,7 @@ public final class RegisteredVideoMetadataRefresh implements AutoCloseable {
     try {
       refresh();
     } catch (Exception error) {
+      BackendErrors.capture(Operation.VIDEO_METADATA_REFRESH, error);
       LOG.warn(
           "Registered video metadata refresh failed code={}",
           error instanceof CollectionFailure failure ? failure.code() : "METADATA_REFRESH_FAILED");

@@ -2,6 +2,9 @@ logging:
   structured:
     format:
       console: logstash
+stelody:
+  monitoring:
+    environment: ${SENTRY_ENVIRONMENT:production}
 springdoc:
   api-docs:
     enabled: true

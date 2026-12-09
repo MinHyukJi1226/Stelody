@@ -1,6 +1,20 @@
 FROM eclipse-temurin:21-jre-jammy@sha256:f04fb34e053148344e83317976114ec3f37e4b830ec8bdab5a2fe3cecd7d010b
+ARG TARGETARCH
 WORKDIR /opt/stelody
-RUN apt-get update && apt-get install -y --no-install-recommends age && rm -rf /var/lib/apt/lists/*
+# Pin the official static release so runtime builds do not depend on Ubuntu apt mirrors.
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) checksum=7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50 ;; \
+      arm64) checksum=57fd79a7ece5fe501f351b9dd51a82fbee1ea8db65a8839db17f5c080245e99f ;; \
+      *) echo "Unsupported age architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --location --retry 3 --connect-timeout 15 --max-time 120 \
+      "https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-${TARGETARCH}.tar.gz" \
+      --output /tmp/age.tar.gz; \
+    echo "$checksum  /tmp/age.tar.gz" | sha256sum --check -; \
+    tar -xzf /tmp/age.tar.gz -C /tmp; \
+    install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/bin/; \
+    rm -rf /tmp/age /tmp/age.tar.gz
 RUN groupadd --gid 10001 stelody && useradd --uid 10001 --gid stelody --no-create-home stelody
 COPY --chown=stelody:stelody backend/build/libs/stelody-0.0.1-SNAPSHOT.jar app.jar
 COPY --chmod=755 infra/deploy/render-start.sh /opt/stelody/render-start.sh

@@ -386,7 +386,7 @@ public final class CollectionRepository {
               .param("oldest", ts(now.minusSeconds(30L * 86400)))
               .update();
           jdbc.sql("DELETE FROM app.view_milestone_event WHERE detected_at < :oldest")
-              .param("oldest", ts(now.minusSeconds(86400)))
+              .param("oldest", ts(com.stelody.milestone.MilestonePolicy.historyCutoff(now)))
               .update();
           jdbc.sql("DELETE FROM app.view_milestone_state WHERE observed_at < :oldest")
               .param("oldest", ts(now.minusSeconds(30L * 86400)))

@@ -17,6 +17,7 @@ import com.stelody.song.repository.SongRepository;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.net.URI;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -720,6 +721,29 @@ class VideoCollectorIntegrationTest {
                 "SELECT status FROM app.collection_run WHERE id = ?", String.class, result.runId()))
         .isEqualTo("FAILED");
     server.verify(0, getRequestedFor(urlPathEqualTo("/videos")));
+  }
+
+  @Test
+  void scheduledCleanupPreservesMilestonesForThirtySixCalendarMonths() {
+    seed(1);
+    var repo = new CollectionRepository(source);
+    var token = UUID.randomUUID();
+    repo.begin(token, NOW.truncatedTo(java.time.temporal.ChronoUnit.HOURS), NOW);
+    var video = writer.queryForObject("SELECT id FROM app.video LIMIT 1", UUID.class);
+    var cutoff = com.stelody.milestone.MilestonePolicy.historyCutoff(NOW);
+    writer.update(
+        "INSERT INTO app.view_milestone_event(video_id,target,detected_at) VALUES(?,100000,?),(?,200000,?),(?,300000,?)",
+        video,
+        Timestamp.from(cutoff.minusSeconds(1)),
+        video,
+        Timestamp.from(cutoff),
+        video,
+        Timestamp.from(NOW.minusSeconds(2 * 86400)));
+    repo.cleanup(token, NOW);
+    assertThat(
+            writer.queryForList(
+                "SELECT target FROM app.view_milestone_event ORDER BY target", Long.class))
+        .containsExactly(200_000L, 300_000L);
   }
 
   @Test

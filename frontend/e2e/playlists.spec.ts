@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, makeSong, emptyPage } from './fixtures'
-import { detail, song, makeViews } from './song-detail-fixtures'
+import { detail, song } from './song-detail-fixtures'
 import type { Playlist, PlaylistItem } from '../src/features/playlists/api'
 
 const user = {
@@ -135,13 +135,10 @@ async function setup(page: Page, initial: Playlist[] = [list()]) {
   await page.route(`**/api/v1/songs/${song.id}`, (r) =>
     r.fulfill({ json: detail }),
   )
-  await page.route(`**/api/v1/songs/${song.id}/views?*`, (r) =>
-    r.fulfill({ json: makeViews() }),
-  )
   return state
 }
 const picker = (page: Page) =>
-  page.getByRole('dialog', { name: '플레이리스트 추가', exact: true })
+  page.getByRole('dialog', { name: '플레이리스트에 추가', exact: true })
 async function open(page: Page) {
   await page.goto(`/songs/${song.id}`)
   await page
@@ -269,9 +266,7 @@ test('만들고 담기는 추가 실패 후 새 목록을 다시 생성하지 �
   const state = await setup(page, [])
   state.addError = 'ACCESS_DENIED'
   await open(page)
-  await picker(page)
-    .getByRole('button', { name: '새 플레이리스트 추가하기' })
-    .click()
+  await picker(page).getByRole('button', { name: '＋ 새 플레이리스트' }).click()
   const dialog = page.getByRole('dialog', {
     name: '새 플레이리스트',
     exact: true,
@@ -282,7 +277,7 @@ test('만들고 담기는 추가 실패 후 새 목록을 다시 생성하지 �
   await dialog
     .getByRole('textbox', { name: '이름', exact: true })
     .fill('새벽 노래')
-  await dialog.getByRole('button', { name: '만들고 담기' }).click()
+  await dialog.getByRole('button', { name: '생성' }).click()
   await expect(dialog.getByRole('alert')).toContainText(
     '목록은 만들어졌지만 곡을 담지 못했어요.',
   )
@@ -397,9 +392,7 @@ test('Google 복귀로 열린 선택창에서 만들고 담기 성공 후 재시
     .click()
   await page.getByRole('link', { name: 'Google로 로그인', exact: true }).click()
   await expect(picker(page)).toBeVisible()
-  await picker(page)
-    .getByRole('button', { name: '새 플레이리스트 추가하기' })
-    .click()
+  await picker(page).getByRole('button', { name: '＋ 새 플레이리스트' }).click()
   const dialog = page.getByRole('dialog', {
     name: '새 플레이리스트',
     exact: true,
@@ -407,7 +400,7 @@ test('Google 복귀로 열린 선택창에서 만들고 담기 성공 후 재시
   await dialog
     .getByRole('textbox', { name: '이름', exact: true })
     .fill('로그인 후 목록')
-  await dialog.getByRole('button', { name: '만들고 담기', exact: true }).click()
+  await dialog.getByRole('button', { name: '생성', exact: true }).click()
   await expect(
     page.getByText('플레이리스트에 추가했어요.', { exact: true }),
   ).toBeVisible()
@@ -544,9 +537,7 @@ test('생성 중 버튼·취소·Escape를 막아 중복 생성을 방지한다'
     release = resolve
   })
   await open(page)
-  await picker(page)
-    .getByRole('button', { name: '새 플레이리스트 추가하기' })
-    .click()
+  await picker(page).getByRole('button', { name: '＋ 새 플레이리스트' }).click()
   const dialog = page.getByRole('dialog', {
     name: '새 플레이리스트',
     exact: true,
@@ -554,7 +545,7 @@ test('생성 중 버튼·취소·Escape를 막아 중복 생성을 방지한다'
   await dialog
     .getByRole('textbox', { name: '이름', exact: true })
     .fill('중복 없는 목록')
-  await dialog.getByRole('button', { name: '만들고 담기' }).click()
+  await dialog.getByRole('button', { name: '생성' }).click()
   await expect(dialog.getByRole('button', { name: '저장 중…' })).toBeDisabled()
   await expect(dialog.getByRole('button', { name: '취소' })).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -563,4 +554,51 @@ test('생성 중 버튼·취소·Escape를 막아 중복 생성을 방지한다'
   await expect(dialog).toHaveCount(0)
   expect(state.creates).toBe(1)
   expect(state.adds).toHaveLength(1)
+})
+
+test('낮은 화면의 생성 창에서도 검증 안내와 하단 버튼까지 스크롤한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 240 })
+  await setup(page)
+  await open(page)
+  await picker(page).getByRole('button', { name: '＋ 새 플레이리스트' }).click()
+  const dialog = page.getByRole('dialog', {
+    name: '새 플레이리스트',
+    exact: true,
+  })
+  await dialog
+    .getByRole('textbox', { name: '이름', exact: true })
+    .press('Enter')
+  await expect(
+    dialog.getByText('이름을 입력해 주세요.', { exact: true }),
+  ).toBeVisible()
+  expect(await dialog.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+    true,
+  )
+  expect(await dialog.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
+    'auto',
+  )
+  await dialog.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  const bounds = (await dialog.boundingBox())!
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  )
+  await page.mouse.wheel(0, 500)
+  await expect
+    .poll(() => dialog.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0)
+  const create = dialog.getByRole('button', { name: '생성', exact: true })
+  await expect
+    .poll(async () => {
+      const button = (await create.boundingBox())!
+      const panel = (await dialog.boundingBox())!
+      return button.y + button.height <= panel.y + panel.height
+    })
+    .toBe(true)
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(picker(page)).toBeVisible()
 })

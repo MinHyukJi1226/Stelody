@@ -1,5 +1,7 @@
 package com.stelody.collector.scheduling;
 
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,6 +60,7 @@ public final class ScheduledCollector implements AutoCloseable {
         followUp(Duration.ofMinutes(15));
       }
     } catch (RuntimeException error) {
+      BackendErrors.capture(Operation.COLLECTION_SCHEDULE, error);
       retryAfter = clock.instant().plus(Duration.ofMinutes(15));
       // Raw database / outbound exceptions can contain credentials.
       LOG.error("scheduled collector status=FAILED code=SCHEDULE_CHECK_FAILED");

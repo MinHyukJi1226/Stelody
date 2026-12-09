@@ -51,7 +51,9 @@ class InitialSchemaRefreshIntegrationTest {
   }
 
   org.flywaydb.core.api.configuration.FluentConfiguration flyway(String name) {
+    // This suite verifies the V1 refresh tool, before subsequent application migrations.
     return Flyway.configure()
+        .target("1")
         .dataSource(url(name), "stelody_migrator", "test-migrator")
         .schemas("app", "session")
         .defaultSchema("app")
