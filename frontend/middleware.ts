@@ -39,6 +39,36 @@ function numericIp(raw: string | null): string {
   return raw
 }
 
+type IdentityStage =
+  | 'ENV_MISSING'
+  | 'KEY_BASE64'
+  | 'KEY_LENGTH'
+  | 'PLATFORM_IP_MISSING'
+  | 'PLATFORM_IP_INVALID'
+  | 'HMAC_IMPORT'
+  | 'HMAC_SIGN'
+  | 'REQUEST_HEADERS'
+  | 'NEXT'
+  | 'UNEXPECTED'
+
+class IdentityFailure extends Error {
+  constructor(readonly stage: IdentityStage) {
+    super(stage)
+  }
+}
+
+async function atStage<T>(
+  stage: IdentityStage,
+  operation: () => T | Promise<T>,
+) {
+  try {
+    return await operation()
+  } catch {
+    // Discard the original exception: it may contain request or secret values.
+    throw new IdentityFailure(stage)
+  }
+}
+
 // Only called at Vercel ingress, where Vercel overwrites the client IP header.
 // The shared key is a server runtime variable, never a VITE_* build variable.
 export async function identityHeadersFor(
@@ -46,34 +76,41 @@ export async function identityHeadersFor(
   encodedKey: string,
   now = Math.floor(Date.now() / 1000),
 ): Promise<Headers> {
-  const headers = new Headers(request.headers)
-  for (const name of identityHeaders) headers.delete(name)
-  const ip = numericIp(request.headers.get('x-vercel-forwarded-for'))
-  const bytes = Uint8Array.from(atob(encodedKey), (c) => c.charCodeAt(0))
-  if (bytes.length !== 32) throw new Error('Invalid proxy key')
-  const key = await crypto.subtle.importKey(
-    'raw',
-    bytes,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
+  if (!encodedKey) throw new IdentityFailure('ENV_MISSING')
+  const bytes = await atStage('KEY_BASE64', () =>
+    Uint8Array.from(atob(encodedKey), (c) => c.charCodeAt(0)),
+  )
+  if (bytes.length !== 32) throw new IdentityFailure('KEY_LENGTH')
+  const rawIp = request.headers.get('x-vercel-forwarded-for')
+  if (!rawIp) throw new IdentityFailure('PLATFORM_IP_MISSING')
+  const ip = await atStage('PLATFORM_IP_INVALID', () => numericIp(rawIp))
+  const key = await atStage('HMAC_IMPORT', () =>
+    crypto.subtle.importKey(
+      'raw',
+      bytes,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    ),
   )
   const timestamp = String(now)
   const message = `v1\n${timestamp}\n${ip}\n${request.method}\n${new URL(request.url).pathname}`
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(message),
+  const signature = await atStage('HMAC_SIGN', () =>
+    crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message)),
   )
-  headers.set(identityHeaders[0], ip)
-  headers.set(identityHeaders[1], timestamp)
-  headers.set(
-    identityHeaders[2],
-    Array.from(new Uint8Array(signature), (b) =>
-      b.toString(16).padStart(2, '0'),
-    ).join(''),
-  )
-  return headers
+  return atStage('REQUEST_HEADERS', () => {
+    const headers = new Headers(request.headers)
+    for (const name of identityHeaders) headers.delete(name)
+    headers.set(identityHeaders[0], ip)
+    headers.set(identityHeaders[1], timestamp)
+    headers.set(
+      identityHeaders[2],
+      Array.from(new Uint8Array(signature), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join(''),
+    )
+    return headers
+  })
 }
 
 export default async function middleware(request: Request): Promise<Response> {
@@ -83,21 +120,22 @@ export default async function middleware(request: Request): Promise<Response> {
     return next({ request: { headers } })
   }
   try {
-    return next({
-      request: {
-        headers: await identityHeadersFor(
-          request,
-          process.env.PROXY_IDENTITY_SECRET ?? '',
-        ),
-      },
-    })
-  } catch {
+    const headers = await identityHeadersFor(
+      request,
+      process.env.PROXY_IDENTITY_SECRET ?? '',
+    )
+    return await atStage('NEXT', () => next({ request: { headers } }))
+  } catch (error) {
+    const stage = error instanceof IdentityFailure ? error.stage : 'UNEXPECTED'
+    // Log only a fixed code. Never log errors, headers, IPs, keys or signatures.
+    console.error(`PROXY_IDENTITY_${stage}`)
     return Response.json(
       {
         type: 'about:blank',
         title: '요청 출처를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요',
         status: 503,
         code: 'PROXY_IDENTITY_UNAVAILABLE',
+        stageCode: `PROXY_IDENTITY_${stage}`,
         instance: new URL(request.url).pathname,
         traceId: crypto.randomUUID(),
         fieldErrors: [],
