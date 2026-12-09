@@ -1,6 +1,12 @@
+import { next } from '@vercel/functions'
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import middleware, { identityHeadersFor } from '../middleware'
+
+vi.mock('@vercel/functions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@vercel/functions')>()
+  return { ...actual, next: vi.fn(actual.next) }
+})
 
 const key = Buffer.alloc(32, 7).toString('base64')
 const request = (ip = '203.0.113.7') =>
@@ -14,7 +20,11 @@ const request = (ip = '203.0.113.7') =>
   })
 
 describe('trusted proxy identity', () => {
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    vi.mocked(next).mockClear()
+  })
   it('returns the ordinary problem contract without a configured runtime key', async () => {
     vi.stubEnv('PROXY_IDENTITY_SECRET', '')
     const response = await middleware(request())
@@ -55,4 +65,78 @@ describe('trusted proxy identity', () => {
     )
     expect(response.headers.get('x-middleware-next')).toBe('1')
   })
+})
+
+describe('runtime failure stages', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['', '203.0.113.7', 'ENV_MISSING'],
+    ['%', '203.0.113.7', 'KEY_BASE64'],
+    [Buffer.alloc(31).toString('base64'), '203.0.113.7', 'KEY_LENGTH'],
+    [key, '', 'PLATFORM_IP_MISSING'],
+    [key, 'invalid', 'PLATFORM_IP_INVALID'],
+  ])(
+    'fails closed with only a fixed diagnosis code',
+    async (secret, ip, stage) => {
+      vi.stubEnv('PROXY_IDENTITY_SECRET', secret)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const response = await middleware(request(ip))
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({
+        code: 'PROXY_IDENTITY_UNAVAILABLE',
+        stageCode: `PROXY_IDENTITY_${stage}`,
+      })
+      expect(log.mock.calls).toEqual([[`PROXY_IDENTITY_${stage}`]])
+    },
+  )
+
+  it.each(['importKey', 'sign'] as const)(
+    'discards %s exception contents',
+    async (method) => {
+      vi.stubEnv('PROXY_IDENTITY_SECRET', key)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(crypto.subtle, method).mockRejectedValueOnce(
+        new Error(`secret ${key} 203.0.113.7`),
+      )
+      const response = await middleware(request())
+      const body = await response.text()
+      const stage = method === 'importKey' ? 'HMAC_IMPORT' : 'HMAC_SIGN'
+      expect(body).toContain(`PROXY_IDENTITY_${stage}`)
+      expect(body).not.toContain(key)
+      expect(body).not.toContain('203.0.113.7')
+      expect(log.mock.calls).toEqual([[`PROXY_IDENTITY_${stage}`]])
+    },
+  )
+
+  it('reports next failures without exposing the signed headers', async () => {
+    vi.stubEnv('PROXY_IDENTITY_SECRET', key)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(next).mockImplementationOnce(() => {
+      throw new Error('sensitive request')
+    })
+    const response = await middleware(request())
+    expect(await response.json()).toMatchObject({
+      stageCode: 'PROXY_IDENTITY_NEXT',
+    })
+    expect(log.mock.calls).toEqual([['PROXY_IDENTITY_NEXT']])
+  })
+
+  it.each(['203.0.113.7', '2001:db8::1'])(
+    'passes valid IPv4/IPv6 identity through next',
+    async (ip) => {
+      vi.stubEnv('PROXY_IDENTITY_SECRET', key)
+      const response = await middleware(request(ip))
+      expect(response.headers.get('x-middleware-next')).toBe('1')
+      expect(
+        response.headers.get('x-middleware-request-x-stelody-client-ip'),
+      ).toBe(ip)
+      expect(
+        response.headers.get('x-middleware-request-x-stelody-client-signature'),
+      ).toMatch(/^[a-f0-9]{64}$/)
+    },
+  )
 })
