@@ -7,6 +7,8 @@ import com.stelody.collector.domain.DiscoveryRules;
 import com.stelody.collector.repository.CollectionRuleStore;
 import com.stelody.collector.repository.DiscoveryRepository;
 import com.stelody.collector.youtube.YouTubeVideoClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import com.stelody.schedule.PublicScheduleRepository;
 import java.time.Clock;
 import java.util.Map;
@@ -77,6 +79,7 @@ public final class PublicScheduleRefresh {
             observedAt);
       }
     } catch (Exception error) {
+      BackendErrors.capture(Operation.PREMIERE_REFRESH, error);
       LOG.warn(
           "public schedule refresh status=FAILED code={}",
           error instanceof CollectionFailure failure ? failure.code() : "SCHEDULE_REFRESH_FAILED");

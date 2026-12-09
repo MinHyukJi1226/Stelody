@@ -58,6 +58,11 @@ management:
           include: readinessState,db
 
 stelody:
+  monitoring:
+    sentry-enabled: ${SENTRY_ENABLED:false}
+    sentry-dsn: ${SENTRY_DSN:}
+    environment: ${SENTRY_ENVIRONMENT:development}
+    release: ${SENTRY_RELEASE:${RENDER_GIT_COMMIT:}}
   search-check:
     enabled: ${SEARCH_CHECK_ENABLED:false}
     daily-limit: ${SEARCH_CHECK_DAILY_LIMIT:0}

@@ -1,5 +1,6 @@
 package com.stelody.collector.push;
 
+import com.stelody.monitoring.ApiErrorObservation;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -24,7 +25,8 @@ public class YouTubePushController {
       @RequestParam(name = "hub.mode", required = false) String mode,
       @RequestParam(name = "hub.topic", required = false) String topic,
       @RequestParam(name = "hub.challenge", required = false) String challenge,
-      @RequestParam(name = "hub.lease_seconds", required = false) Long seconds) {
+      @RequestParam(name = "hub.lease_seconds", required = false) Long seconds,
+      HttpServletRequest request) {
     try {
       var value = endpoint.getIfAvailable();
       if (value == null || !value.subscriptions().allowed(channel, token))
@@ -38,6 +40,7 @@ public class YouTubePushController {
     } catch (IllegalArgumentException e) {
       return response(404, null);
     } catch (RuntimeException e) {
+      ApiErrorObservation.remember(request, e);
       return response(503, null);
     }
   }
@@ -60,6 +63,7 @@ public class YouTubePushController {
     } catch (IllegalArgumentException e) {
       return response(400, null);
     } catch (RuntimeException | IOException e) {
+      ApiErrorObservation.remember(request, e);
       org.slf4j.LoggerFactory.getLogger(getClass())
           .warn("youtube push delivery status=FAILED code=PROCESSING_UNAVAILABLE");
       return response(503, null);

@@ -5,6 +5,8 @@ import com.stelody.export.repository.ExportRepository;
 import com.stelody.export.repository.ExportRepository.*;
 import com.stelody.export.web.ExportException;
 import com.stelody.export.youtube.YouTubePlaylistClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.util.*;
 import javax.sql.DataSource;
 import org.slf4j.*;
@@ -61,6 +63,7 @@ public class ExportWorker {
         try {
           process(task, lockConnection);
         } catch (YouTubePlaylistClient.Failure e) {
+          BackendErrors.capture(Operation.PLAYLIST_EXPORT, e);
           boolean inFlight = store.inFlight(task.id());
           boolean uncertain = inFlight && !e.rejected();
           store.tx(
@@ -70,6 +73,7 @@ public class ExportWorker {
                 return null;
               });
         } catch (ExportException e) {
+          BackendErrors.capture(Operation.PLAYLIST_EXPORT, e);
           boolean uncertain = store.inFlight(task.id());
           store.tx(
               () -> {
@@ -78,6 +82,7 @@ public class ExportWorker {
                 return null;
               });
         } catch (RuntimeException e) {
+          BackendErrors.capture(Operation.PLAYLIST_EXPORT, e);
           boolean uncertain = store.inFlight(task.id());
           store.tx(
               () -> {
@@ -96,6 +101,7 @@ public class ExportWorker {
         }
       }
     } catch (Exception e) {
+      BackendErrors.capture(Operation.PLAYLIST_EXPORT, e);
       // Never log provider responses, credentials, SQL parameters or playlist titles.
       LOG.error("youtubeExport code=EXPORT_WORKER_UNAVAILABLE");
     }

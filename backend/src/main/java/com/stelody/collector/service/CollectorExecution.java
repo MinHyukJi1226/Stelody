@@ -3,6 +3,8 @@ package com.stelody.collector.service;
 import com.stelody.collector.config.CollectorSettings;
 import com.stelody.collector.config.DiscoveryOptions;
 import com.stelody.collector.domain.CollectionBudget;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Clock;
@@ -131,6 +133,7 @@ public final class CollectorExecution {
             .refresh(budget);
       }
     } catch (RuntimeException exception) {
+      BackendErrors.capture(Operation.COLLECTION_SETUP, exception);
       exitCode = 1;
       // Configuration and outbound exceptions can contain credentials or API URLs.
       LOG.error("collector status=FAILED code=COLLECTOR_SETUP_FAILED");

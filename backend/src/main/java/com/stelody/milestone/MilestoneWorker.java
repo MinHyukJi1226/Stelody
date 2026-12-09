@@ -6,6 +6,8 @@ import com.stelody.collector.domain.CollectionFailure;
 import com.stelody.collector.repository.CollectionRepository;
 import com.stelody.collector.service.CollectionLock;
 import com.stelody.collector.youtube.YouTubeVideoClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Clock;
 import java.time.Duration;
@@ -64,6 +66,7 @@ public final class MilestoneWorker implements AutoCloseable {
         else repository.observe(repository.polled(t, o.viewCount(), clock.instant()));
       }
     } catch (Exception e) {
+      BackendErrors.capture(Operation.MILESTONE_COLLECTION, e);
       String code = e instanceof CollectionFailure f ? f.code() : "MILESTONE_COLLECTION_FAILED";
       // Outbound/SQL exceptions may expose credentials. Persist only a fixed safe code.
       try {

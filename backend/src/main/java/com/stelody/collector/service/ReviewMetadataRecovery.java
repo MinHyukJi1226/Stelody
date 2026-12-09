@@ -4,6 +4,8 @@ import com.stelody.collector.config.CollectorSettings;
 import com.stelody.collector.domain.CollectionBudget;
 import com.stelody.collector.domain.CollectionFailure;
 import com.stelody.collector.youtube.YouTubeVideoClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,6 +40,7 @@ public final class ReviewMetadataRecovery implements AutoCloseable {
     try {
       refresh();
     } catch (Exception error) {
+      BackendErrors.capture(Operation.REVIEW_METADATA_RECOVERY, error);
       LoggerFactory.getLogger(ReviewMetadataRecovery.class)
           .warn("Review cache recovery failed; will retry without changing review decisions");
     }

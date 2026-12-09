@@ -5,6 +5,8 @@ import com.stelody.collector.domain.CollectionBudget;
 import com.stelody.collector.domain.CollectionFailure;
 import com.stelody.collector.repository.CollectionRepository;
 import com.stelody.collector.youtube.YouTubeVideoClient;
+import com.stelody.monitoring.BackendErrors;
+import com.stelody.monitoring.BackendErrors.Operation;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -78,6 +80,7 @@ public final class VideoCollector {
           repository.publish(token, run, clock.instant());
           return new Result(run.id(), "SUCCEEDED", null);
         } catch (CollectionFailure failure) {
+          BackendErrors.capture(Operation.VIDEO_COLLECTION, failure);
           repository.fail(token, run.id(), failure.code(), clock.instant());
           return new Result(
               run.id(),
@@ -86,11 +89,13 @@ public final class VideoCollector {
                   : failure.code().equals("TIME_LIMIT") ? "TIMED_OUT" : "FAILED",
               failure.code());
         } catch (RuntimeException exception) {
+          BackendErrors.capture(Operation.VIDEO_COLLECTION, exception);
           repository.fail(token, run.id(), "DATABASE_ERROR", clock.instant());
           return new Result(run.id(), "FAILED", "DATABASE_ERROR");
         }
       }
     } catch (Exception exception) {
+      BackendErrors.capture(Operation.VIDEO_COLLECTION, exception);
       return new Result(
           run == null ? null : run.id(),
           "FAILED",
