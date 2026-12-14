@@ -158,7 +158,13 @@ public final class OriginalCredits {
   }
 
   public static String titleKey(String title) {
-    return SearchText.searchKey(unquoteTitle(title));
+    return SearchText.searchKey(
+        unquoteTitle(
+                text(title)
+                    .replaceFirst("(?iu)\\s+feat\\.?\\s*.*$", "")
+                    .replaceFirst("\\s+\\([^()]+\\)$", "")
+                    .strip())
+            .replaceFirst("^(?:[\"“](.+)[\"”]|\'(.*)\')$", "$1$2"));
   }
 
   public static List<String> creditedArtists(Hint hint, List<String> titles) {
@@ -203,21 +209,36 @@ public final class OriginalCredits {
         || REINTERPRETATION.matcher(video.title()).find()) return Optional.empty();
     var parsed = identified(video);
     var compound = compoundCredit(hint.creditTexts(), knownTitles);
+    if (parsed.isEmpty()) {
+      String candidate = cleanTitle(video.title());
+      int separator = candidate.indexOf(" - ");
+      if (separator > 0) {
+        String song = candidate.substring(separator + 3).strip();
+        var linked = compoundCredit(hint.creditTexts(), List.of(song));
+        if (linked.isPresent()
+            && linked.get().artists().equals(artistNames(candidate.substring(0, separator))))
+          compound = Optional.of(new NamedTitle(song, linked.get().artists()));
+      }
+    }
+    var resolvedCompound = compound;
     String title =
         parsed
             .map(Evidence::title)
             .orElseGet(
-                () -> compound.map(NamedTitle::title).orElseGet(() -> cleanTitle(video.title())));
+                () ->
+                    resolvedCompound
+                        .map(NamedTitle::title)
+                        .orElseGet(() -> cleanTitle(video.title())));
     var artists =
         parsed
             .map(Evidence::artists)
-            .orElseGet(() -> compound.map(NamedTitle::artists).orElse(List.of()));
+            .orElseGet(() -> resolvedCompound.map(NamedTitle::artists).orElse(List.of()));
     if (hint.explicitArtists()) artists = hint.artists();
     else if (!hint.artists().isEmpty()) {
       String channelArtist =
           text(video.channelTitle())
               .replaceFirst(
-                  "(?iu)\\s+(?:official(?:\\s+(?:youtube\\s+)?channel)?|公式(?:チャンネル)?|오피셜(?:\\s*채널)?)$",
+                  "(?iu)\\s*(?:official(?:\\s+(?:youtube\\s+)?channel)?|公式(?:チャンネル)?|오피셜(?:\\s*채널)?)$",
                   "");
       if (hint.artists().size() == 1
           && SearchText.searchKey(hint.artists().getFirst())
@@ -226,6 +247,39 @@ public final class OriginalCredits {
     return validTitle(title)
         ? Optional.of(new Evidence(title, artists, video.id(), url(sourceId), "DESCRIPTION"))
         : Optional.empty();
+  }
+
+  /** Only a description-designated video may use corroborating credits across channel names. */
+  public static boolean corroboratedDirect(Video video, Hint hint, Evidence evidence) {
+    if (!video.id().equals(hint.videoId())
+        || hint.conflicting()
+        || REINTERPRETATION.matcher(video.title()).find()) return false;
+    String title = cleanTitle(video.title());
+    for (String separator : List.of(" - ", " / ", " – ", " — ")) {
+      int index = title.indexOf(separator);
+      if (index <= 0) continue;
+      String artist = title.substring(0, index).strip();
+      String song = title.substring(index + separator.length()).strip();
+      var credit = compoundCredit(hint.creditTexts(), List.of(song));
+      if (credit.isPresent()
+          && !artistNames(artist).isEmpty()
+          && credit.get().artists().equals(artistNames(artist))
+          && titleKey(song).equals(titleKey(evidence.title()))
+          && evidence.artists().equals(artistNames(artist))) return true;
+    }
+    return false;
+  }
+
+  private static Set<String> titleVariants(String value) {
+    var variants = new HashSet<String>();
+    variants.add(titleKey(value));
+    var matcher = Pattern.compile("[('「\"]([^)'」\"]+)[)'」\"]").matcher(value);
+    while (matcher.find()) variants.add(titleKey(matcher.group(1)));
+    return variants;
+  }
+
+  private static boolean matchingTitle(String left, String right) {
+    return titleVariants(left).stream().anyMatch(titleVariants(right)::contains);
   }
 
   private record NamedTitle(String title, List<String> artists) {}
@@ -240,9 +294,7 @@ public final class OriginalCredits {
             right = credit.substring(index + separator.length()).strip();
         for (String title : titles) {
           String name =
-              titleKey(right).equals(titleKey(title))
-                  ? left
-                  : titleKey(left).equals(titleKey(title)) ? right : null;
+              matchingTitle(right, title) ? left : matchingTitle(left, title) ? right : null;
           if (name != null && !artistNames(name).isEmpty())
             matches.add(new NamedTitle(title, artistNames(name)));
         }
@@ -298,7 +350,7 @@ public final class OriginalCredits {
     String artist =
         channel
             .replaceFirst(
-                "(?iu)\\s+(?:official(?:\\s+(?:youtube\\s+)?channel)?|公式(?:チャンネル)?|오피셜(?:\\s*채널)?)$",
+                "(?iu)\\s*(?:official(?:\\s+(?:youtube\\s+)?channel)?|公式(?:チャンネル)?|오피셜(?:\\s*채널)?)$",
                 "")
             .strip();
     boolean officialSuffix = !artist.equals(channel);

@@ -18,6 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AutomaticOriginalService {
+  private static final org.slf4j.Logger log =
+      org.slf4j.LoggerFactory.getLogger(AutomaticOriginalService.class);
   private final JdbcClient jdbc;
   private final YouTubeOriginalLookup lookup;
   private final ReviewOriginalService originals;
@@ -61,9 +63,16 @@ public class AutomaticOriginalService {
     try {
       evidence = lookup.findAutomatic(target(pending)).orElse(null);
     } catch (CollectionFailure failure) {
+      log.warn(
+          "Automatic original lookup unavailable; reviewId={}, retry=true", pending.reviewId());
       transactions.executeWithoutResult(status -> finish(pending, null, true));
       return;
     }
+    if (evidence == null)
+      log.info(
+          "Automatic original metadata unconfirmed; reviewId={}, songId={}",
+          pending.reviewId(),
+          pending.songId());
     transactions.executeWithoutResult(status -> finish(pending, evidence, false));
   }
 

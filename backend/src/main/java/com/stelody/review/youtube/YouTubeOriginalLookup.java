@@ -179,6 +179,7 @@ public class YouTubeOriginalLookup {
   }
 
   private boolean automaticMatch(Video original, Evidence evidence, Target target, Hint hint) {
+    if (OriginalCredits.corroboratedDirect(original, hint, evidence)) return true;
     if (evidence.artists().isEmpty()
         || OriginalCredits.searched(original, List.of(evidence.title()), evidence.artists())
             .isEmpty()) return false;

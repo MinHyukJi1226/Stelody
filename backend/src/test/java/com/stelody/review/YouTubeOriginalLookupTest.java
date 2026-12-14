@@ -91,6 +91,67 @@ class YouTubeOriginalLookupTest {
   }
 
   @Test
+  void verifiesSleepingTownFromAttachedOfficialSuffix() {
+    videos(
+        SOURCE,
+        List.of(
+            video(
+                SOURCE,
+                MEMBER,
+                "Member",
+                "cover",
+                "Original: ねむるまち feat.yama\nhttps://youtu.be/" + ORIGINAL)));
+    videos(
+        ORIGINAL,
+        List.of(video(ORIGINAL, ARTIST, "くじらofficial", "ねむるまち feat.yama (Official Video)", "")));
+    assertThat(
+            client("key")
+                .findAutomatic(
+                    new Target(
+                        first, SOURCE, MEMBER, List.of("ねむるまち", "잠드는 거리"), List.of("くじら"), null)))
+        .hasValueSatisfying(e -> assertThat(e.artists()).containsExactly("くじら"));
+  }
+
+  @Test
+  void verifiesDescriptionAndOriginalCreditsDespiteDifferentChannelName() {
+    videos(
+        SOURCE,
+        List.of(
+            video(
+                SOURCE,
+                MEMBER,
+                "Member",
+                "cover",
+                "Original: ABM - '야라라라' (YARARARA) feat. 重音テト\nhttps://youtu.be/" + ORIGINAL)));
+    videos(
+        ORIGINAL,
+        List.of(
+            video(
+                ORIGINAL,
+                ARTIST,
+                "AnythingBecomeMoe",
+                "[MV] ABM - 'ヤラララ' (YARARARA) feat. 重音テト",
+                "")));
+    assertThat(
+            client("key")
+                .findAutomatic(new Target(first, SOURCE, MEMBER, List.of("야라라라"), List.of(), null)))
+        .hasValueSatisfying(e -> assertThat(e.artists()).containsExactly("ABM"));
+    videos(
+        ORIGINAL,
+        List.of(
+            video(
+                ORIGINAL,
+                ARTIST,
+                "AnythingBecomeMoe",
+                "[MV] Other - 'ヤラララ' (YARARARA) feat. 重音テト",
+                "")));
+    assertThat(
+            client("key")
+                .findAutomatic(new Target(first, SOURCE, MEMBER, List.of("야라라라"), List.of(), null)))
+        .isEmpty();
+  }
+
+  @Test
   void explicitOriginalCreditIsReadLiveAndNoSearchOrArbitraryUrlFetchIsNeeded() {
     videos(
         SOURCE,
