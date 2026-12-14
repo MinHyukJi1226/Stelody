@@ -273,8 +273,16 @@ public final class OriginalCredits {
   private static Set<String> titleVariants(String value) {
     var variants = new HashSet<String>();
     variants.add(titleKey(value));
-    var matcher = Pattern.compile("[('「\"]([^)'」\"]+)[)'」\"]").matcher(value);
-    while (matcher.find()) variants.add(titleKey(matcher.group(1)));
+    var matcher =
+        Pattern.compile("[('「\"]([^)'」\"]+)[)'」\"]")
+            .matcher(value.replaceFirst("(?iu)\\s+feat\\.?\\s*.*$", ""));
+    while (matcher.find()) {
+      String candidate = matcher.group(1).strip();
+      if (!Pattern.compile(
+              "(?iu)^(?:feat\\.?|ft\\.?|featuring|with|prod\\.?|produced|vocal|vo\\.?|mix|master|arrang(?:e|ement)|official|mv|audio|live|ver(?:sion)?\\.?|cover|피처링|보컬|편곡|믹스|가창|노래)(?:\\b|\\s|[.:：]).*")
+          .matcher(candidate)
+          .matches()) variants.add(titleKey(candidate));
+    }
     return variants;
   }
 
@@ -296,7 +304,7 @@ public final class OriginalCredits {
           String name =
               matchingTitle(right, title) ? left : matchingTitle(left, title) ? right : null;
           if (name != null && !artistNames(name).isEmpty())
-            matches.add(new NamedTitle(title, artistNames(name)));
+            matches.add(new NamedTitle(name.equals(left) ? right : left, artistNames(name)));
         }
       }
     }

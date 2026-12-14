@@ -16,6 +16,32 @@ class OriginalCreditsTest {
     return new Video(ORIGINAL, "UC" + "a".repeat(22), channel, title, description);
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"feat. Guest", "with Guest", "Vocal: Guest", "prod. Producer", "Official MV"})
+  void sharedParenthesizedMetadataDoesNotIdentifyDifferentSongs(String metadata) {
+    var hint =
+        OriginalCredits.hint(
+            "Original: Artist - First Song (" + metadata + ")\nhttps://youtu.be/" + ORIGINAL);
+    var wrong = video("Label", "Artist - Second Song (" + metadata + ")", "");
+    assertThat(OriginalCredits.creditedArtists(hint, List.of("Second Song (" + metadata + ")")))
+        .isEmpty();
+    OriginalCredits.direct(wrong, hint, SOURCE, List.of("First Song"))
+        .ifPresent(e -> assertThat(OriginalCredits.corroboratedDirect(wrong, hint, e)).isFalse());
+  }
+
+  @Test
+  void bilingualAliasesAreOneCreditButDifferentCreditsRemainAmbiguous() {
+    var hint = OriginalCredits.hint("Original: Artist - Song (ソング)");
+    assertThat(OriginalCredits.creditedArtists(hint, OriginalCredits.titles("Song (ソング)")))
+        .containsExactly("Artist");
+    assertThat(
+            OriginalCredits.creditedArtists(
+                OriginalCredits.hint("Original: Artist - Song (ソング)\n原曲: Other - Song (ソング)"),
+                OriginalCredits.titles("Song (ソング)")))
+        .isEmpty();
+  }
+
   @Test
   void readsOnlyExplicitOriginalCreditBlocksAndCanonicalizesUrls() {
     var hint =

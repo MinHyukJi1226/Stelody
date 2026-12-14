@@ -91,6 +91,48 @@ class YouTubeOriginalLookupTest {
   }
 
   @Test
+  void rejectsWrongOriginalSharingOnlyFeaturedPerformer() {
+    videos(
+        SOURCE,
+        List.of(
+            video(
+                SOURCE,
+                MEMBER,
+                "Member",
+                "First Song",
+                "Original: Artist - First Song (feat. Guest)\nhttps://youtu.be/" + ORIGINAL)));
+    videos(
+        ORIGINAL,
+        List.of(video(ORIGINAL, ARTIST, "Label", "Artist - Second Song (feat. Guest)", "")));
+    assertThat(
+            client("key")
+                .findAutomatic(
+                    new Target(first, SOURCE, MEMBER, List.of("First Song"), List.of(), null)))
+        .isEmpty();
+  }
+
+  @Test
+  void searchesBilingualCreditWithoutAnOriginalLinkOrKnownArtist() {
+    videos(
+        SOURCE,
+        List.of(video(SOURCE, MEMBER, "Member", "Song (ソング)", "Original: Artist - Song (ソング)")));
+    search(ORIGINAL);
+    videos(ORIGINAL, List.of(video(ORIGINAL, ARTIST, "Artist official", "Song (ソング)", "")));
+    assertThat(
+            client("key")
+                .findAutomatic(
+                    new Target(
+                        first,
+                        SOURCE,
+                        MEMBER,
+                        OriginalCredits.titles("Song (ソング)"),
+                        List.of(),
+                        null)))
+        .isPresent();
+    server.verify(1, getRequestedFor(urlPathEqualTo("/search")));
+  }
+
+  @Test
   void verifiesSleepingTownFromAttachedOfficialSuffix() {
     videos(
         SOURCE,
