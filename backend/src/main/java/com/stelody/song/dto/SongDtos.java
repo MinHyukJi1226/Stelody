@@ -74,7 +74,12 @@ public final class SongDtos {
               pattern = "^[A-Za-z0-9_-]{11}$",
               description =
                   "현재 대표 YouTube 영상 ID. 공개 페이지 주소 /songs/{youtubeId}에 사용합니다. id는 기존 곡 UUID로 유지합니다.")
-          String youtubeId) {}
+          String youtubeId,
+      @Schema(
+              allowableValues = {"STANDARD", "3D"},
+              description = "대표 영상의 버전입니다.")
+          String videoVersion,
+      @Schema(nullable = true, description = "3D 탭에서 재생할 공개 영상 ID입니다.") String threeDYoutubeId) {}
 
   @Schema(requiredProperties = {"id", "youtubeId", "kind", "url", "embeddable"})
   public record Video(
@@ -86,7 +91,8 @@ public final class SongDtos {
                   "OFFICIAL_MV: 공식 MV, OFFICIAL_COVER: 공식 커버, AUDIO: 음원, REUPLOAD: 재업로드, OTHER: 기타")
           String kind,
       String url,
-      boolean embeddable) {}
+      boolean embeddable,
+      String videoVersion) {}
 
   @Schema(requiredProperties = {"visibility", "recommendedQuery", "checkedAt"})
   public record SearchHelp(
@@ -126,6 +132,8 @@ public final class SongDtos {
   public record Detail(
       Card song,
       Video representativeVideo,
+      List<Video> videos,
+      Video selectedVideo,
       SearchHelp searchHelp,
       @ArraySchema(
               uniqueItems = true,

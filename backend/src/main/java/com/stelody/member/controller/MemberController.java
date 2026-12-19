@@ -63,11 +63,23 @@ public class MemberController {
           String participation,
       @RequestParam(required = false) Boolean multipleParticipants,
       @Parameter(deprecated = true) @RequestParam(required = false) Boolean collaboration,
+      @Parameter(
+              description =
+                  "3D는 공개 3D 영상이 연결된 곡만, STANDARD는 대표 영상이 일반 버전인 곡만, 생략하면 전체입니다. 조건 변경 시 첫 페이지부터 조회합니다.")
+          @RequestParam(required = false)
+          String videoVersion,
       @RequestParam(required = false) String sort,
       @RequestParam(defaultValue = "20") int size,
       @RequestParam(required = false) String cursor) {
     String participants =
         ParticipantFilters.resolve(participation, multipleParticipants, collaboration);
-    return members.songs(id, type, participants, sort, size, cursor);
+    Boolean threeD =
+        switch (videoVersion) {
+          case null -> null;
+          case "3D" -> true;
+          case "STANDARD" -> false;
+          default -> throw com.stelody.catalog.web.CatalogException.invalid();
+        };
+    return members.songs(id, type, participants, sort, size, cursor, threeD);
   }
 }

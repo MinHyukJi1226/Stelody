@@ -22,7 +22,24 @@ public record SongQuery(
     boolean emptySearch,
     UUID requiredMember,
     LocalDate startDate,
-    LocalDate endDate) {
+    LocalDate endDate,
+    Boolean threeD) {
+  public SongQuery withThreeD(Boolean value) {
+    return new SongQuery(
+        text,
+        type,
+        memberIds,
+        year,
+        participation,
+        sort,
+        size,
+        emptySearch,
+        requiredMember,
+        startDate,
+        endDate,
+        value);
+  }
+
   public boolean multipleParticipants() {
     return participation.equals("MULTIPLE");
   }
@@ -137,7 +154,8 @@ public record SongQuery(
         actualMode.equals("SEARCH") && normalized.isEmpty(),
         requiredMember,
         start,
-        end);
+        end,
+        null);
   }
 
   private static LocalDate parseDate(String field, String value, List<ApiFieldError> errors) {
