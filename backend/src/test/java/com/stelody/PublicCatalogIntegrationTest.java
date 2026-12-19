@@ -1364,6 +1364,10 @@ class PublicCatalogIntegrationTest {
     assertThat(detail.path("representativeVideo").path("videoVersion").asText())
         .isEqualTo("STANDARD");
     assertThat(detail.path("selectedVideo").path("videoVersion").asText()).isEqualTo("3D");
+    writer.update("UPDATE app.video SET embeddable=false WHERE youtube_id='3Dcover0001'");
+    var blocked = request("/api/v1/songs/by-youtube/3Dcover0001");
+    assertThat(blocked.path("selectedVideo")).isEqualTo(blocked.path("representativeVideo"));
+    assertThat(blocked.path("videos").get(1).path("embeddable").asBoolean()).isFalse();
     var ordinary = request(path + "?videoVersion=STANDARD&type=COVER");
     assertThat(ordinary.path("items").get(0).path("id").asText()).isEqualTo(regular.toString());
     assertThat(ordinary.path("items").get(0).path("videoVersion").asText()).isEqualTo("STANDARD");

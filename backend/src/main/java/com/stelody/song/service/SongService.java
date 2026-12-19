@@ -77,7 +77,7 @@ public class SongService {
             .orElseThrow(CatalogException::missing);
     var selected =
         videos.stream()
-            .filter(v -> v.youtubeId().equals(youtubeId))
+            .filter(v -> v.embeddable() && v.youtubeId().equals(youtubeId))
             .findFirst()
             .orElse(representative);
     var detail =
