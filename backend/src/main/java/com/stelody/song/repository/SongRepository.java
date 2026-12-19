@@ -38,7 +38,9 @@ public class SongRepository {
       String searchVisibility,
       String recommendedQuery,
       Instant checkedAt,
-      int rank) {}
+      int rank,
+      boolean threeD,
+      String threeDYoutubeId) {}
 
   private final JdbcClient jdbc;
 
@@ -144,7 +146,9 @@ public class SongRepository {
                     row.specialEventLabel(),
                     row.viewCount(),
                     row.observedAt(),
-                    row.youtubeId()))
+                    row.youtubeId(),
+                    row.threeD() ? "3D" : "STANDARD",
+                    row.threeDYoutubeId()))
         .toList();
   }
 
@@ -223,6 +227,28 @@ public class SongRepository {
     return result;
   }
 
+  public List<SongDtos.Video> videos(UUID songId) {
+    return jdbc.sql(
+            """
+        SELECT id,youtube_id,video_kind,embeddable,source_title ~* %s AS is_three_d
+        FROM app.video WHERE song_id=:songId AND availability='PUBLIC'
+          AND COALESCE(published_at,source_published_at) IS NOT NULL
+        ORDER BY is_three_d, COALESCE(published_at,source_published_at) DESC,id
+        """
+                .formatted(com.stelody.catalog.repository.PublicCatalogSql.THREE_D_TITLE))
+        .param("songId", songId)
+        .query(
+            (rs, n) ->
+                new SongDtos.Video(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("youtube_id"),
+                    rs.getString("video_kind"),
+                    "https://www.youtube.com/watch?v=" + rs.getString("youtube_id"),
+                    rs.getBoolean("embeddable"),
+                    rs.getBoolean("is_three_d") ? "3D" : "STANDARD"))
+        .list();
+  }
+
   private Row map(ResultSet rs, int n) throws SQLException {
     return new Row(
         rs.getObject("id", UUID.class),
@@ -243,7 +269,9 @@ public class SongRepository {
         rs.getString("search_visibility"),
         rs.getString("recommended_search_query"),
         instant(rs, "search_checked_at"),
-        rs.getInt("search_rank"));
+        rs.getInt("search_rank"),
+        rs.getBoolean("is_three_d"),
+        rs.getString("three_d_youtube_id"));
   }
 
   private Instant instant(ResultSet rs, String column) throws SQLException {

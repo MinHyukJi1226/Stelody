@@ -78,7 +78,8 @@ public class SongCursor {
                 query.requiredMember(),
                 query.startDate(),
                 query.endDate(),
-                query.participation().equals("SOLO") ? "SOLO" : null));
+                query.participation().equals("SOLO") ? "SOLO" : null,
+                query.threeD()));
     try {
       return HexFormat.of()
           .formatHex(
@@ -106,5 +107,8 @@ public class SongCursor {
           java.time.LocalDate endDate,
       @com.fasterxml.jackson.annotation.JsonInclude(
               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          String participation) {}
+          String participation,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Boolean threeD) {}
 }

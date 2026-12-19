@@ -63,17 +63,29 @@ public class SongService {
   }
 
   public SongDtos.Detail detail(UUID id) {
+    return detail(id, null);
+  }
+
+  private SongDtos.Detail detail(UUID id, String youtubeId) {
     var publication = songs.publication();
     var row = songs.find(id, publication).orElseThrow(CatalogException::missing);
+    var videos = songs.videos(id);
+    var representative =
+        videos.stream()
+            .filter(v -> v.id().equals(row.videoId()))
+            .findFirst()
+            .orElseThrow(CatalogException::missing);
+    var selected =
+        videos.stream()
+            .filter(v -> v.embeddable() && v.youtubeId().equals(youtubeId))
+            .findFirst()
+            .orElse(representative);
     var detail =
         new SongDtos.Detail(
             latest.card(songs.cards(List.of(row)).getFirst(), row.videoId(), clock.instant()),
-            new SongDtos.Video(
-                row.videoId(),
-                row.youtubeId(),
-                row.videoKind(),
-                "https://www.youtube.com/watch?v=" + row.youtubeId(),
-                row.embeddable()),
+            representative,
+            videos,
+            selected,
             new SongDtos.SearchHelp(
                 row.searchVisibility(), row.recommendedQuery(), row.checkedAt()),
             songs.cards(songs.related(row, publication)),
@@ -92,7 +104,8 @@ public class SongService {
   public SongDtos.Detail detailByYoutube(String youtubeId) {
     if (youtubeId == null || !youtubeId.matches("[A-Za-z0-9_-]{11}"))
       throw CatalogException.missing();
-    return detail(songs.findIdByYoutubeId(youtubeId).orElseThrow(CatalogException::missing));
+    return detail(
+        songs.findIdByYoutubeId(youtubeId).orElseThrow(CatalogException::missing), youtubeId);
   }
 
   public SongDtos.Recommendations recommendations(int size) {

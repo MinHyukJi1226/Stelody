@@ -50,6 +50,8 @@ public class LatestVideoViews {
         card.specialEventLabel(),
         value.count(),
         value.at(),
-        card.youtubeId());
+        card.youtubeId(),
+        card.videoVersion(),
+        card.threeDYoutubeId());
   }
 }

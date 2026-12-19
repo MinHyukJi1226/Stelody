@@ -214,6 +214,10 @@ final class SongSqlQueries {
           """);
       params.put("members", query.memberIds());
     }
+    if (query.threeD() != null) {
+      sql.append(
+          query.threeD() ? " AND s.three_d_youtube_id IS NOT NULL" : " AND NOT s.is_three_d");
+    }
     if (query.requiredMember() != null) {
       sql.append(
           """

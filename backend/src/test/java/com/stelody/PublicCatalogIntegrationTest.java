@@ -1330,6 +1330,49 @@ class PublicCatalogIntegrationTest {
     }
   }
 
+  @Test
+  void memberThreeDFilterIncludesSongsWithAnAlternateThreeDVideo() throws Exception {
+    UUID regular = id(501), live = id(503);
+    song(regular, "Same Song", "COVER", null, "2026-01-08T00:00:00Z", M1);
+    song(live, "Another Song", "COVER", null, "2026-01-10T00:00:00Z", M1);
+    writer.update(
+        """
+        INSERT INTO app.video(id,song_id,youtube_id,video_kind,availability,source_title,published_at)
+        VALUES (?,?,'3Dcover0001','OFFICIAL_COVER','PUBLIC','[4K] Same Song','2026-01-09T00:00:00Z')
+        """,
+        id(3502),
+        regular);
+    writer.update("UPDATE app.video SET source_title='Another Song 3D Live' WHERE song_id=?", live);
+    String path = "/api/v1/members/" + M1 + "/songs";
+    var threeD = request(path + "?videoVersion=3D&type=COVER&size=1");
+    assertThat(threeD.path("totalCount").asLong()).isEqualTo(2);
+    assertThat(threeD.path("items").get(0).path("videoVersion").asText()).isEqualTo("3D");
+    String cursor = threeD.path("nextCursor").asText();
+    var second = request(path + "?videoVersion=3D&type=COVER&size=1&cursor=" + cursor);
+    assertThat(second.path("items").get(0).path("id").asText()).isEqualTo(regular.toString());
+    mvc.perform(
+            get(path)
+                .param("videoVersion", "STANDARD")
+                .param("type", "COVER")
+                .param("cursor", cursor))
+        .andExpect(status().isBadRequest());
+    assertThat(second.path("items").get(0).path("threeDYoutubeId").asText())
+        .isEqualTo("3Dcover0001");
+    var detail = request("/api/v1/songs/by-youtube/3Dcover0001");
+    assertThat(detail.path("song").path("id").asText()).isEqualTo(regular.toString());
+    assertThat(detail.path("videos").size()).isEqualTo(2);
+    assertThat(detail.path("representativeVideo").path("videoVersion").asText())
+        .isEqualTo("STANDARD");
+    assertThat(detail.path("selectedVideo").path("videoVersion").asText()).isEqualTo("3D");
+    writer.update("UPDATE app.video SET embeddable=false WHERE youtube_id='3Dcover0001'");
+    var blocked = request("/api/v1/songs/by-youtube/3Dcover0001");
+    assertThat(blocked.path("selectedVideo")).isEqualTo(blocked.path("representativeVideo"));
+    assertThat(blocked.path("videos").get(1).path("embeddable").asBoolean()).isFalse();
+    var ordinary = request(path + "?videoVersion=STANDARD&type=COVER");
+    assertThat(ordinary.path("items").get(0).path("id").asText()).isEqualTo(regular.toString());
+    assertThat(ordinary.path("items").get(0).path("videoVersion").asText()).isEqualTo("STANDARD");
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"LATEST", "OLDEST", "VIEWS"})
   void memberParticipationAppliesToCountAndEveryCursorPage(String sort) throws Exception {
