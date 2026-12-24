@@ -113,7 +113,7 @@ test('기존 다인 참여 주소를 커버 필터로 복원하고 충돌하는 
     const params = new URL(route.request().url()).searchParams
     expect(params.has('collaboration')).toBe(false)
     expect(params.has('multipleParticipants')).toBe(false)
-    requests.push(params)
+    if (params.get('size') === '10') requests.push(params)
     const type = params.get('type')
     const items =
       type === 'ORIGINAL'
@@ -130,32 +130,22 @@ test('기존 다인 참여 주소를 커버 필터로 복원하고 충돌하는 
 
   await page.goto(`/members/${member.id}?collaboration=true`)
   const filtered = page.getByRole('region', {
-    name: '커버 듀엣 및 단체 곡 목록',
+    name: '멤버 곡 목록',
+    exact: true,
   })
-  await expect(filtered.getByRole('heading', { level: 2 })).toHaveText(
-    '커버 듀엣 및 단체 4곡',
-  )
-  await expect(page.getByRole('heading', { name: '전체 12곡' })).toBeVisible()
-  await expect(
-    page.getByRole('heading', { name: '오리지널 3곡' }),
-  ).toBeVisible()
-  expect(requests.map((p) => [p.get('type'), p.get('participation')])).toEqual(
-    expect.arrayContaining([
-      ['ALL', 'ALL'],
-      ['ORIGINAL', 'ALL'],
-      ['COVER', 'MULTIPLE'],
-    ]),
-  )
+  await expect(filtered.getByRole('link')).toHaveCount(4)
+  expect(
+    requests.some(
+      (p) => p.get('type') === 'COVER' && p.get('participation') === 'MULTIPLE',
+    ),
+  ).toBe(true)
   const toggle = filtered.getByRole('button', {
     name: '듀엣 및 단체',
     exact: true,
   })
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await toggle.click()
-
-  await expect(
-    page.getByRole('heading', { name: '커버 전체 9곡' }),
-  ).toBeVisible()
+  await expect(filtered.getByRole('link')).toHaveCount(9)
   expect(requests.at(-1)?.get('type')).toBe('COVER')
   expect(requests.at(-1)?.get('participation')).toBe('ALL')
   expect(new URL(page.url()).searchParams.has('collaboration')).toBe(false)

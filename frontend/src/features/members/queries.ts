@@ -1,7 +1,10 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { apiClient } from '@/shared/api/client'
 import type { ApiSchemas, SongPage } from '@/shared/api/types'
-import type { MemberSongFilters } from './song-filters'
+import {
+  defaultMemberSongFilters,
+  type MemberSongFilters,
+} from './song-filters'
 
 type MemberPage = ApiSchemas['com.stelody.member.dto.MemberDtos.Page']
 export type MemberDetail =
@@ -17,9 +20,19 @@ export const memberDetailOptions = (id: string) =>
       ),
   })
 
-export const memberSongsOptions = (id: string, filters: MemberSongFilters) =>
+type MemberSongPage = Omit<SongPage, 'items'> & {
+  items: (SongPage['items'][number] & {
+    videoVersion?: '3D' | 'STANDARD'
+  })[]
+}
+
+export const memberSongsOptions = (
+  id: string,
+  filters: MemberSongFilters,
+  size = 20,
+) =>
   infiniteQueryOptions({
-    queryKey: ['members', 'detail', id, 'songs', filters],
+    queryKey: ['members', 'detail', id, 'songs', filters, size],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({
@@ -28,10 +41,11 @@ export const memberSongsOptions = (id: string, filters: MemberSongFilters) =>
           filters.participation ??
           (filters.multipleParticipants ? 'MULTIPLE' : 'ALL'),
         sort: filters.sort,
-        size: '20',
+        size: String(size),
       })
+      if (filters.videoVersion) params.set('videoVersion', filters.videoVersion)
       if (pageParam) params.set('cursor', pageParam)
-      return apiClient.request<SongPage>(
+      return apiClient.request<MemberSongPage>(
         `/members/${encodeURIComponent(id)}/songs?${params}`,
         { signal },
       )
@@ -55,3 +69,15 @@ export const homeMembersOptions = infiniteQueryOptions({
       ? last.nextCursor
       : undefined,
 })
+
+export const memberThreeDCountOptions = (id: string) => {
+  const options = memberSongsOptions(
+    id,
+    { ...defaultMemberSongFilters, videoVersion: '3D' },
+    1,
+  )
+  return {
+    ...options,
+    select: (data: { pages: MemberSongPage[] }) => data.pages[0]?.totalCount,
+  }
+}

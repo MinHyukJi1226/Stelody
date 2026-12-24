@@ -19,75 +19,6 @@ test.beforeEach(async ({ page }) => {
 test('멤버 목록은 유닛별 프로필과 졸업 섹션을 표시하고 공통 검색 헤더를 사용한다', async ({
   page,
 }) => {
-  const rows = [
-    ...['Everys', 'Universe', 'Cliché', 'ABYSS'].flatMap((unitName, index) =>
-      Array.from({ length: index === 0 ? 2 : 4 }, (_, j) => ({
-        ...member,
-        id: `00000000-0000-4000-8000-${String(200 + index * 10 + j).padStart(12, '0')}`,
-        name: `${unitName} 멤버 ${j + 1}`,
-        unitName,
-      })),
-    ),
-    graduate,
-  ]
-  await page.route('**/api/v1/members?*', (route) =>
-    route.fulfill({ json: { items: rows, hasNext: false, nextCursor: null } }),
-  )
-  await page.goto('/members')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-    'Everys',
-    'Universe',
-    'Cliché',
-    'ABYSS',
-    'GRADUATE',
-  ])
-  for (const [unit, count] of [
-    ['Everys', 2],
-    ['Universe', 4],
-    ['Cliché', 4],
-    ['ABYSS', 4],
-    ['GRADUATE', 1],
-  ] as const) {
-    const section = page.getByRole('region', { name: unit, exact: true })
-    await expect(section.getByRole('link')).toHaveCount(count)
-    await expect(section.locator('span[aria-hidden=true]').first()).toHaveCSS(
-      'width',
-      '72px',
-    )
-    await expect(section.locator('span[aria-hidden=true]').first()).toHaveCSS(
-      'height',
-      '72px',
-    )
-  }
-  await expect(
-    page
-      .getByRole('region', { name: 'GRADUATE', exact: true })
-      .getByRole('link'),
-  ).toHaveAttribute('href', `/members/${graduate.id}`)
-  await expect(page.getByRole('contentinfo')).toContainText(
-    'Stelody는 공식 서비스가 아닌 팬이 제작한 비영리·비공식 서비스입니다.',
-  )
-  await page.getByRole('searchbox').fill('유니')
-  await page.getByRole('searchbox').press('Enter')
-  await expect(page).toHaveURL(/\/search\?q=/)
-  await page.goBack()
-  await expect(page.getByRole('searchbox')).toHaveValue('')
-  await page.getByRole('button', { name: '메뉴 열기' }).click()
-  await page
-    .getByRole('button', { name: '다크 모드로 변경', exact: true })
-    .click()
-  await page.keyboard.press('Escape')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true)
-})
-
-test('멤버 목록은 유닛별 프로필과 졸업 섹션을 표시하고 공통 검색 헤더를 사용한다', async ({
-  page,
-}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const rows = [
     ...['Everys', 'Universe', 'Cliché', 'ABYSS'].flatMap((unitName, index) =>
@@ -250,234 +181,66 @@ test('멤버 목록의 로딩·오류·재시도·빈 목록을 구분한다', a
   }
 })
 
-test('개인곡은 새 필터와 독립 커서로 조회하고 다인 전환·해제·뒤로 가기를 지원한다', async ({
-  page,
-}) => {
-  const covers: URLSearchParams[] = []
-  let otherCalls = 0
-  await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) => {
-    const params = new URL(route.request().url()).searchParams
-    expect(params.has('multipleParticipants')).toBe(false)
-    expect(params.has('collaboration')).toBe(false)
-    if (params.get('type') !== 'COVER') {
-      otherCalls++
-      return route.fulfill({ json: memberSongs })
-    }
-    covers.push(params)
-    const solo = params.get('participation') === 'SOLO'
-    return route.fulfill({
-      json: solo
-        ? params.has('cursor')
-          ? { ...emptyPage, items: [memberSong(17)], totalCount: 7 }
-          : {
-              items: Array.from({ length: 6 }, (_, i) => memberSong(i + 11)),
-              totalCount: 7,
-              hasNext: true,
-              nextCursor: 'solo-next',
-            }
-        : memberSongs,
-    })
-  })
-  await page.goto(`/members/${member.id}`)
-  await page.getByRole('button', { name: '개인', exact: true }).click()
-  const solo = page.getByRole('region', {
-    name: '커버 개인 곡 목록',
-    exact: true,
-  })
-  await expect(solo.getByRole('heading', { level: 2 })).toHaveText(
-    '커버 개인 7곡',
-  )
-  await expect(
-    page.getByRole('button', { name: '개인', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
-  await solo
-    .getByRole('button', { name: '커버 개인 곡 모두 펼치기', exact: true })
-    .click()
-  await expect(solo.getByRole('article')).toHaveCount(7)
-  await page.getByRole('button', { name: '듀엣 및 단체', exact: true }).click()
-  await expect(
-    page.getByRole('region', {
-      name: '커버 듀엣 및 단체 곡 목록',
-      exact: true,
-    }),
-  ).toBeVisible()
-  expect(covers.at(-1)!.has('cursor')).toBe(false)
-  await page.goBack()
-  await expect(solo).toBeVisible()
-  await page.reload()
-  await expect(
-    page.getByRole('button', { name: '개인', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: '개인', exact: true }).click()
-  await expect(
-    page.getByRole('region', { name: '커버 전체 곡 목록', exact: true }),
-  ).toBeVisible()
-  expect(
-    covers.slice(0, 4).map((p) => [p.get('participation'), p.get('cursor')]),
-  ).toEqual([
-    ['ALL', null],
-    ['SOLO', null],
-    ['SOLO', 'solo-next'],
-    ['MULTIPLE', null],
-  ])
-  expect(otherCalls).toBe(4)
-})
-
-test('세 섹션이 독립 조회하고 커버 다인 필터만 URL·새로고침·뒤로 가기로 복원한다', async ({
-  page,
-}) => {
+test('10곡씩 표시하고 3D 탭은 별도 필터·커서로 조회한다', async ({ page }) => {
   const requests: URLSearchParams[] = []
   await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) => {
     const params = new URL(route.request().url()).searchParams
     requests.push(params)
-    return route.fulfill({ json: memberSongs })
-  })
-  await page.goto(`/members/${member.id}`)
-  for (const label of ['전체', '오리지널', '커버 전체']) {
-    const section = page.getByRole('region', {
-      name: `${label} 곡 목록`,
-      exact: true,
-    })
-    await expect(section.getByRole('heading', { level: 2 })).toHaveText(
-      `${label} 2곡`,
-    )
-    await expect(section.getByRole('article')).toHaveCount(2)
-  }
-  expect(requests.map((p) => p.get('type')).sort()).toEqual([
-    'ALL',
-    'COVER',
-    'ORIGINAL',
-  ])
-  await expect(
-    page.getByRole('button', { name: '개인', exact: true }),
-  ).toBeEnabled()
-  await page.getByRole('button', { name: '듀엣 및 단체', exact: true }).click()
-  const cover = page.getByRole('region', {
-    name: '커버 듀엣 및 단체 곡 목록',
-    exact: true,
-  })
-  await expect(cover.getByRole('article')).toHaveCount(2)
-  expect(requests.at(-1)!.get('type')).toBe('COVER')
-  expect(requests.at(-1)!.get('participation')).toBe('MULTIPLE')
-  expect(requests.at(-1)!.has('cursor')).toBe(false)
-  await page.getByRole('button', { name: '듀엣 및 단체', exact: true }).click()
-  await expect(
-    page.getByRole('region', { name: '커버 전체 곡 목록', exact: true }),
-  ).toBeVisible()
-  await page.goBack()
-  await expect(
-    page.getByRole('button', { name: '듀엣 및 단체', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
-  await page.reload()
-  await expect(
-    page.getByRole('button', { name: '듀엣 및 단체', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
-})
-
-test('한 섹션의 펼치기 실패는 다른 섹션을 유지하며 같은 커서로 재시도하고 중복을 제거한다', async ({
-  page,
-}) => {
-  let fail = true
-  const cursors: (string | null)[] = []
-  await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) => {
-    const params = new URL(route.request().url()).searchParams
-    if (params.get('type') !== 'COVER')
-      return route.fulfill({ json: memberSongs })
-    cursors.push(params.get('cursor'))
-    if (params.has('cursor') && fail)
-      return route.fulfill({ status: 400, json: { code: 'TEMPORARY_FAILURE' } })
-    return route.fulfill({
-      json: params.has('cursor')
-        ? { ...emptyPage, items: [memberSong(6), memberSong(7)], totalCount: 7 }
-        : {
-            items: Array.from({ length: 6 }, (_, i) => memberSong(i + 1)),
-            hasNext: true,
-            nextCursor: 'cover-next',
-            totalCount: 7,
-          },
-    })
-  })
-  await page.goto(`/members/${member.id}`)
-  const cover = page.getByRole('region', {
-    name: '커버 전체 곡 목록',
-    exact: true,
-  })
-  await cover
-    .getByRole('button', { name: '커버 전체 곡 모두 펼치기', exact: true })
-    .click()
-  await expect(
-    cover.getByText('노래를 더 불러오지 못했습니다', { exact: true }),
-  ).toBeVisible()
-  await expect(cover.getByRole('article')).toHaveCount(6)
-  await expect(
-    page
-      .getByRole('region', { name: '전체 곡 목록', exact: true })
-      .getByRole('article'),
-  ).toHaveCount(2)
-  fail = false
-  await cover.getByRole('button', { name: '다시 시도', exact: true }).click()
-  await expect(cover.getByRole('article')).toHaveCount(7)
-  await cover
-    .getByRole('button', { name: '커버 전체 곡 접기', exact: true })
-    .click()
-  await expect(cover.getByRole('article')).toHaveCount(
-    page.viewportSize()!.width >= 1024 ? 6 : 2,
-  )
-  expect(cursors).toEqual([null, 'cover-next', 'cover-next'])
-})
-
-test('집계가 바뀌면 해당 섹션만 같은 조건의 첫 페이지로 다시 조회한다', async ({
-  page,
-}) => {
-  let changed = false
-  const cursors: (string | null)[] = []
-  await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) => {
-    const params = new URL(route.request().url()).searchParams
-    if (params.get('type') !== 'COVER')
-      return route.fulfill({ json: memberSongs })
-    expect(params.get('sort')).toBe('VIEWS')
-    expect(params.get('participation')).toBe('MULTIPLE')
-    cursors.push(params.get('cursor'))
-    if (params.has('cursor')) {
-      changed = true
+    if (params.get('videoVersion') === '3D') {
       return route.fulfill({
-        status: 409,
-        json: { code: 'VIEW_PUBLICATION_CHANGED' },
+        json: {
+          ...emptyPage,
+          totalCount: 1,
+          items: [
+            {
+              ...memberSong(20),
+              videoVersion: 'STANDARD',
+            },
+          ],
+        },
       })
     }
+    if (params.has('cursor'))
+      return route.fulfill({
+        json: { ...emptyPage, totalCount: 11, items: [memberSong(11)] },
+      })
     return route.fulfill({
-      json: changed
-        ? { ...emptyPage, items: [memberSong(3)], totalCount: 1 }
-        : { ...memberSongs, hasNext: true, nextCursor: 'old' },
+      json: {
+        ...emptyPage,
+        items: Array.from({ length: 10 }, (_, i) => memberSong(i + 1)),
+        totalCount: 11,
+        hasNext: true,
+        nextCursor: 'next+/=',
+      },
     })
   })
-  await page.goto(
-    `/members/${member.id}?type=COVER&multipleParticipants=true&sort=VIEWS`,
+  await page.goto(`/members/${member.id}`)
+  const list = page.getByRole('region', { name: '멤버 곡 목록', exact: true })
+  await expect(list.getByRole('link')).toHaveCount(10)
+  await expect(list.getByRole('heading', { name: '전체 곡' })).toBeVisible()
+  await expect(list.getByText('총 11곡', { exact: true })).toBeVisible()
+  await expect(list.getByRole('status')).toHaveText('1–10 / 전체 11곡')
+  await list.getByRole('button', { name: '다음 페이지' }).click()
+  await expect(list.getByRole('status')).toHaveText('11–11 / 전체 11곡')
+  expect(requests.find((p) => p.has('cursor'))?.get('cursor')).toBe('next+/=')
+  await list.getByRole('button', { name: '이전 페이지' }).click()
+  await expect(list.getByRole('link')).toHaveCount(10)
+  await list.getByRole('button', { name: '3D 라이브', exact: true }).click()
+  await expect(list.getByRole('link', { name: /3D LIVE/ })).toHaveAttribute(
+    'href',
+    `/songs/${memberSong(20).id}`,
   )
-  const cover = page.getByRole('region', {
-    name: '커버 듀엣 및 단체 곡 목록',
-    exact: true,
-  })
-  await cover
-    .getByRole('button', {
-      name: '커버 듀엣 및 단체 곡 모두 펼치기',
-      exact: true,
-    })
-    .click()
+  await expect(list.getByText('3D LIVE', { exact: true })).toBeVisible()
   await expect(
-    cover.getByText('노래를 더 불러오지 못했습니다', { exact: true }),
+    list.getByRole('heading', { name: '3D 라이브 곡' }),
   ).toBeVisible()
-  await cover.getByRole('button', { name: '다시 시도', exact: true }).click()
-  await expect(cover.getByRole('article')).toHaveCount(1)
-  await expect(
-    cover.getByRole('heading', { name: '테스트 노래 3', exact: true }),
-  ).toBeVisible()
-  await expect(
-    page
-      .getByRole('region', { name: '전체 곡 목록', exact: true })
-      .getByRole('article'),
-  ).toHaveCount(2)
-  expect(cursors).toEqual([null, 'old', null])
+  await expect(list.getByText('총 1곡', { exact: true })).toBeVisible()
+  expect(
+    requests
+      .filter((p) => p.get('videoVersion') === '3D')
+      .map((p) => p.get('size')),
+  ).toEqual(['1', '10'])
+  expect(requests.at(-1)?.has('cursor')).toBe(false)
 })
 
 test('잘못된 멤버 주소는 요청하지 않고 없는 멤버·비공개·오류를 구분한다', async ({
@@ -552,18 +315,7 @@ test('공개 곡이 없어도 프로필과 섹션별 0곡을 표시하고 미등
   await expect(
     page.getByRole('heading', { name: member.name, exact: true }),
   ).toBeVisible()
-  for (const label of ['전체', '오리지널', '커버 전체']) {
-    const section = page.getByRole('region', {
-      name: `${label} 곡 목록`,
-      exact: true,
-    })
-    await expect(section.getByRole('heading', { level: 2 })).toHaveText(
-      `${label} 0곡`,
-    )
-    await expect(
-      section.getByText('등록된 공개 곡이 없습니다', { exact: true }),
-    ).toBeVisible()
-  }
+  await expect(page.getByText('조건에 맞는 공개 곡이 없습니다')).toBeVisible()
   await expect(page.getByLabel('공식 채널 링크')).toHaveCount(0)
 })
 
@@ -664,7 +416,7 @@ test('멤버 상세와 곡 목록은 각각 로딩하고 곡 오류에서도 프
       page.getByRole('heading', { name: member.name, exact: true }),
     ).toBeVisible()
     const section = page.getByRole('region', {
-      name: '커버 전체 곡 목록',
+      name: '멤버 곡 목록',
       exact: true,
     })
     await expect(
@@ -681,7 +433,7 @@ test('멤버 상세와 곡 목록은 각각 로딩하고 곡 오류에서도 프
     await section
       .getByRole('button', { name: '다시 시도', exact: true })
       .click()
-    await expect(section.getByRole('article')).toHaveCount(2)
+    await expect(section.getByRole('link')).toHaveCount(2)
   } finally {
     releaseDetail()
     releaseSongs()
@@ -693,7 +445,8 @@ test('잘못된 URL 필터는 곡 요청을 막고 초기화 후 기본 목록�
 }) => {
   let calls = 0
   await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) => {
-    calls++
+    if (new URL(route.request().url()).searchParams.get('size') === '10')
+      calls++
     return route.fulfill({ json: memberSongs })
   })
   await page.goto(`/members/${member.id}?multipleParticipants=invalid`)
@@ -703,87 +456,12 @@ test('잘못된 URL 필터는 곡 요청을 막고 초기화 후 기본 목록�
   expect(calls).toBe(0)
   await page.getByRole('button', { name: '다시 시도', exact: true }).click()
   await expect(page).toHaveURL(`/members/${member.id}`)
-  await expect(page.getByRole('article')).toHaveCount(6)
-  expect(calls).toBe(3)
-})
-
-test('펼친 섹션에서 곡 상세로 갔다 돌아오면 커버 조건과 받은 곡을 복원한다', async ({
-  page,
-}) => {
-  const cursors: (string | null)[] = []
-  await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) => {
-    const params = new URL(route.request().url()).searchParams
-    if (params.get('type') !== 'COVER')
-      return route.fulfill({ json: memberSongs })
-    cursors.push(params.get('cursor'))
-    return route.fulfill({
-      json: params.has('cursor')
-        ? { ...emptyPage, items: [memberSong(21)], totalCount: 21 }
-        : {
-            items: Array.from({ length: 20 }, (_, i) => memberSong(i + 1)),
-            hasNext: true,
-            nextCursor: 'cover-next',
-            totalCount: 21,
-          },
-    })
-  })
-  await page.goto(`/members/${member.id}?multipleParticipants=true&type=COVER`)
-  const cover = page.getByRole('region', {
-    name: '커버 듀엣 및 단체 곡 목록',
-    exact: true,
-  })
-  await cover
-    .getByRole('button', {
-      name: '커버 듀엣 및 단체 곡 모두 펼치기',
-      exact: true,
-    })
-    .click()
-  await expect(cover.getByRole('article')).toHaveCount(21)
-  await cover
-    .getByRole('link', { name: '테스트 노래 21 상세 보기', exact: true })
-    .click()
   await expect(
-    page.getByRole('heading', { name: '노래를 찾을 수 없습니다', exact: true }),
-  ).toBeVisible()
-  await page.goBack()
-  await expect(
-    page.getByRole('button', { name: '듀엣 및 단체', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
-  await cover
-    .getByRole('button', {
-      name: '커버 듀엣 및 단체 곡 모두 펼치기',
-      exact: true,
-    })
-    .click()
-  await expect(cover.getByRole('article')).toHaveCount(21)
-  expect(cursors).toEqual([null, 'cover-next'])
-})
-
-test('마지막 캐러셀 페이지에서도 섹션의 모든 곡을 펼칠 수 있다', async ({
-  page,
-}) => {
-  const songs = Array.from({ length: 8 }, (_, index) => memberSong(index + 1))
-  await page.route(`**/api/v1/members/${member.id}/songs?*`, (route) =>
-    route.fulfill({ json: { ...emptyPage, items: songs, totalCount: 8 } }),
-  )
-  await page.goto(`/members/${member.id}`)
-  const cover = page.getByRole('region', { name: '커버 전체 곡 목록' })
-  const next = cover.getByRole('button', { name: '커버 전체 다음 곡 보기' })
-  const pages = (page.viewportSize()?.width ?? 0) >= 1024 ? 2 : 4
-  for (let index = 1; index < pages; index++) {
-    await next.click()
-    await expect(cover.getByRole('article').first()).toContainText(
-      songs[
-        Math.min(
-          index * (pages === 2 ? 6 : 2),
-          songs.length - (pages === 2 ? 6 : 2),
-        )
-      ]!.title,
-    )
-  }
-  await expect(next).toHaveCount(0)
-  await cover.getByRole('button', { name: '커버 전체 곡 모두 펼치기' }).click()
-  await expect(cover.getByRole('article')).toHaveCount(8)
+    page
+      .getByRole('region', { name: '멤버 곡 목록', exact: true })
+      .getByRole('link'),
+  ).toHaveCount(2)
+  expect(calls).toBe(1)
 })
 
 test('영문 멤버 주소는 상세를 조회하고 UUID로 곡을 조회한다', async ({

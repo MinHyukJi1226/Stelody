@@ -31,7 +31,7 @@ export function MemberDetailPage() {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex min-w-0 flex-1 flex-col gap-8 px-5 py-8 md:px-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-7 px-4 pb-8 pt-4 md:px-8 md:py-8">
         {unavailable ? (
           <>
             <h1 className="sr-only">멤버를 찾을 수 없습니다</h1>
@@ -66,11 +66,13 @@ export function MemberDetailPage() {
                 onRetry={() => void query.refetch()}
               />
             )}
-            <MemberProfile detail={query.data} />
-            <MemberSongs
-              key={query.data.member.id}
-              memberId={query.data.member.id}
-            />
+            <div className="grid min-w-0 items-start gap-7 lg:grid-cols-[272px_minmax(0,1fr)] lg:gap-8">
+              <MemberProfile detail={query.data} />
+              <MemberSongs
+                key={query.data.member.id}
+                memberId={query.data.member.id}
+              />
+            </div>
           </>
         )}
       </div>
