@@ -85,6 +85,96 @@ test('멤버 목록은 유닛별 프로필과 졸업 섹션을 표시하고 공�
   ).toBe(true)
 })
 
+test('멤버 목록은 유닛별 프로필과 졸업 섹션을 표시하고 공통 검색 헤더를 사용한다', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const rows = [
+    ...['Everys', 'Universe', 'Cliché', 'ABYSS'].flatMap((unitName, index) =>
+      Array.from({ length: index === 0 ? 2 : 4 }, (_, j) => ({
+        ...member,
+        id: `00000000-0000-4000-8000-${String(200 + index * 10 + j).padStart(12, '0')}`,
+        name: `${unitName} 멤버 ${j + 1}`,
+        unitName,
+      })),
+    ),
+    graduate,
+  ]
+  await page.route('**/api/v1/members?*', (route) =>
+    route.fulfill({ json: { items: rows, hasNext: false, nextCursor: null } }),
+  )
+  await page.goto('/members')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    'Everys',
+    'Universe',
+    'Cliché',
+    'ABYSS',
+    'GRADUATE',
+  ])
+  for (const [unit, count] of [
+    ['Everys', 2],
+    ['Universe', 4],
+    ['Cliché', 4],
+    ['ABYSS', 4],
+    ['GRADUATE', 1],
+  ] as const) {
+    const section = page.getByRole('region', { name: unit, exact: true })
+    await expect(section.getByRole('link')).toHaveCount(count)
+  }
+  await expect(
+    page
+      .getByRole('region', { name: 'GRADUATE', exact: true })
+      .getByRole('link'),
+  ).toHaveAttribute('href', `/members/${graduate.id}`)
+  const viewport = page.viewportSize()!
+  const everys = page.getByRole('region', { name: 'Everys', exact: true })
+  const universe = page.getByRole('region', { name: 'Universe', exact: true })
+  const card = everys.getByRole('link').first()
+  const portrait = card.locator('span[aria-hidden="true"]').first()
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ ...viewport, width })
+    const first = (await everys.boundingBox())!
+    const second = (await universe.boundingBox())!
+    if (width >= 1024) {
+      expect(second.x).toBeGreaterThan(first.x)
+      expect(second.y).toBeCloseTo(first.y)
+      await expect(card).toHaveCSS('flex-direction', 'column')
+      await expect(card).toHaveCSS('font-size', '16px')
+    } else {
+      expect(second.x).toBeCloseTo(first.x)
+      expect(second.y).toBeGreaterThan(first.y)
+      await expect(card).toHaveCSS('width', '174px')
+      await expect(card).toHaveCSS('height', '68px')
+      await expect(portrait).toHaveCSS('width', '48px')
+    }
+    if (width === 1440) {
+      await expect(card).toHaveCSS('width', '160px')
+      await expect(card).toHaveCSS('height', '160px')
+      await expect(portrait).toHaveCSS('width', '106px')
+    }
+  }
+  await page.setViewportSize(viewport)
+  await expect(page.getByRole('contentinfo')).toContainText(
+    'Stelody는 공식 서비스가 아닌 팬이 제작한 비영리·비공식 서비스입니다.',
+  )
+  await page.getByRole('searchbox').fill('유니')
+  await page.getByRole('searchbox').press('Enter')
+  await expect(page).toHaveURL(/\/search\?q=/)
+  await page.goBack()
+  await expect(page.getByRole('searchbox')).toHaveValue('')
+  await page.getByRole('button', { name: '메뉴 열기' }).click()
+  await page
+    .getByRole('button', { name: '다크 모드로 변경', exact: true })
+    .click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+})
+
 test('멤버 목록은 서버 순서·졸업 표시를 유지하고 추가 페이지 중복을 제거한다', async ({
   page,
 }) => {
