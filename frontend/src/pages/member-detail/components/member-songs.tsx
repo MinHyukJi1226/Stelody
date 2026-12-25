@@ -157,6 +157,7 @@ function MemberSongList({
 }) {
   const [requestedPage, setRequestedPage] = useState(0)
   const [loadingPage, setLoadingPage] = useState(false)
+  const [failedPage, setFailedPage] = useState<number | null>(null)
   const client = useQueryClient()
   const options = memberSongsOptions(memberId, filters, pageSize)
   const pages = query.data?.pages ?? []
@@ -176,10 +177,13 @@ function MemberSongList({
       )
     ) {
       setRequestedPage(0)
+      setFailedPage(null)
       void client.resetQueries({ queryKey: options.queryKey, exact: true })
       return
     }
-    void (query.isFetchNextPageError ? selectPage(page + 1) : query.refetch())
+    void (query.isFetchNextPageError
+      ? selectPage(failedPage ?? page + 1)
+      : query.refetch())
   }
   async function selectPage(target: number) {
     if (target < 0 || target >= pageCount || loadingPage) return
@@ -191,7 +195,10 @@ function MemberSongList({
         while (target >= loaded && hasNext) {
           const result = await query.fetchNextPage({ cancelRefetch: false })
           const count = result.data?.pages.length ?? 0
-          if (result.isError || count <= loaded) return
+          if (result.isError || count <= loaded) {
+            setFailedPage(target)
+            return
+          }
           loaded = count
           hasNext = result.hasNextPage
         }
@@ -199,7 +206,10 @@ function MemberSongList({
         setLoadingPage(false)
       }
     }
-    if (target < loaded) setRequestedPage(target)
+    if (target < loaded) {
+      setRequestedPage(target)
+      setFailedPage(null)
+    }
   }
   if (query.isPending)
     return (
