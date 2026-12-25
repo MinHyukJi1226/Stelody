@@ -152,6 +152,19 @@ class MilestoneIntegrationTest {
             video(n), youtube(n), YT_CHANNEL, views, at, null, null));
   }
 
+  void connected(int n, int owner) {
+    writer.update(
+        """
+        INSERT INTO app.video(id,song_id,youtube_id,channel_id,video_kind,availability,source_title,source_published_at)
+        VALUES(?,?,?,?,'OFFICIAL_COVER','PUBLIC','[4K] live',?)
+        """,
+        video(n),
+        song(owner),
+        youtube(n),
+        CHANNEL,
+        ts(NOW.minusSeconds(3600)));
+  }
+
   void latest(int n, long views, Instant at) {
     writer.update(
         "INSERT INTO app.published_video_view(publication_id,video_id,view_count,observed_at) VALUES(?,?,?,?)",
@@ -172,6 +185,168 @@ class MilestoneIntegrationTest {
 
   long events() {
     return writer.queryForObject("SELECT count(*) FROM app.view_milestone_event", Long.class);
+  }
+
+  @Test
+  void connectedVideoDetailHasItsOwnDateAndLatestCountWithoutReplacingSongFields()
+      throws Exception {
+    seed(1);
+    connected(101, 1);
+    connected(102, 1); // No observation: never borrow the representative video's count.
+    latest(1, 450_000, NOW.minusSeconds(120));
+    latest(101, 99_900, NOW.minusSeconds(120));
+    observe(1, 450_000, NOW.minusSeconds(120));
+    observe(1, 400_000, NOW); // The later correction wins over the larger published count.
+    observe(101, 99_900, NOW.minusSeconds(120));
+    observe(101, 100_008, NOW);
+
+    mvc.perform(get("/api/v1/songs/by-youtube/" + youtube(101)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.song.youtubeId").value(youtube(1)))
+        .andExpect(jsonPath("$.song.viewCount").value(400_000))
+        .andExpect(jsonPath("$.song.publishedAt").value(NOW.minusSeconds(86400).toString()))
+        .andExpect(jsonPath("$.representativeVideo.viewCount").value(400_000))
+        .andExpect(jsonPath("$.representativeVideo.viewsObservedAt").value(NOW.toString()))
+        .andExpect(jsonPath("$.selectedVideo.youtubeId").value(youtube(101)))
+        .andExpect(jsonPath("$.selectedVideo.publishedAt").value(NOW.minusSeconds(3600).toString()))
+        .andExpect(jsonPath("$.selectedVideo.viewCount").value(100_008))
+        .andExpect(jsonPath("$.selectedVideo.viewsObservedAt").value(NOW.toString()))
+        .andExpect(
+            jsonPath("$.videos[?(@.youtubeId=='" + youtube(101) + "')].viewCount")
+                .value(org.hamcrest.Matchers.contains(100_008)));
+    mvc.perform(get("/api/v1/songs/by-youtube/" + youtube(102)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.selectedVideo.viewCount").isEmpty())
+        .andExpect(jsonPath("$.selectedVideo.viewsObservedAt").isEmpty());
+    writer.update("UPDATE app.video SET embeddable=false WHERE id=?", video(101));
+    mvc.perform(get("/api/v1/songs/by-youtube/" + youtube(101)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.selectedVideo.youtubeId").value(youtube(1)))
+        .andExpect(jsonPath("$.selectedVideo.viewCount").value(400_000));
+  }
+
+  @Test
+  void connectedCountsIgnoreFutureExpiredAndUnavailableObservations() throws Exception {
+    seed(1);
+    connected(101, 1);
+    latest(101, 120_000, NOW.minusSeconds(120));
+    observe(101, 110_000, NOW.minusSeconds(180));
+    String path = "/api/v1/songs/by-youtube/" + youtube(101);
+    mvc.perform(get(path))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.selectedVideo.viewCount").value(120_000));
+    writer.update(
+        "UPDATE app.published_video_view SET observed_at=? WHERE video_id=?",
+        ts(NOW.plusSeconds(1)),
+        video(101));
+    writer.update(
+        "UPDATE app.view_milestone_state SET observed_at=? WHERE video_id=?",
+        ts(NOW.plusSeconds(1)),
+        video(101));
+    mvc.perform(get(path))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.selectedVideo.viewCount").isEmpty())
+        .andExpect(jsonPath("$.selectedVideo.viewsObservedAt").isEmpty());
+    writer.update(
+        "UPDATE app.published_video_view SET observed_at=? WHERE video_id=?",
+        ts(NOW.minusSeconds(31L * 86400)),
+        video(101));
+    writer.update(
+        "UPDATE app.view_milestone_state SET observed_at=?,available=false WHERE video_id=?",
+        ts(NOW),
+        video(101));
+    mvc.perform(get(path))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.selectedVideo.viewCount").isEmpty());
+    writer.update(
+        "UPDATE app.view_milestone_state SET observed_at=?,available=true WHERE video_id=?",
+        ts(NOW.minusSeconds(31L * 86400)),
+        video(101));
+    mvc.perform(get(path))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.selectedVideo.viewCount").isEmpty());
+  }
+
+  @Test
+  void connectedHistoryIsScopedToSongAndVideoAndBindsPaginationToTheSelection() throws Exception {
+    seed(1);
+    seed(2);
+    connected(101, 1);
+    observe(1, 90_000, NOW.minusSeconds(120));
+    observe(1, 100_001, NOW);
+    observe(101, 90_000, NOW.minusSeconds(120));
+    observe(101, 350_000, NOW);
+    String path = "/api/v1/songs/" + song(1) + "/milestones";
+    mvc.perform(get(path))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.videoId").value(video(1).toString()))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].target").value(100_000));
+    var first =
+        mvc.perform(get(path).param("youtubeId", youtube(101)).param("size", "2"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.videoId").value(video(101).toString()))
+            .andExpect(jsonPath("$.youtubeId").value(youtube(101)))
+            .andExpect(jsonPath("$.items[0].target").value(300_000))
+            .andExpect(jsonPath("$.items[1].target").value(200_000))
+            .andReturn();
+    String cursor =
+        mapper.readTree(first.getResponse().getContentAsString()).path("nextCursor").asText();
+    mvc.perform(get(path).param("cursor", cursor))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("MILESTONE_VIDEO_CHANGED"));
+    mvc.perform(get(path).param("youtubeId", youtube(2))).andExpect(status().isNotFound());
+    for (String invalid : List.of("", "bad", "x".repeat(12)))
+      mvc.perform(get(path).param("youtubeId", invalid))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("INVALID_MILESTONE_QUERY"));
+    connected(102, 1);
+    writer.update(
+        "UPDATE app.song_entry SET representative_video_id=? WHERE id=?", video(102), song(1));
+    mvc.perform(get(path).param("youtubeId", youtube(101)).param("cursor", cursor))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].target").value(100_000));
+    mvc.perform(get(path).param("youtubeId", youtube(102)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    writer.update("UPDATE app.video SET availability='PRIVATE' WHERE id=?", video(101));
+    mvc.perform(get(path).param("youtubeId", youtube(101))).andExpect(status().isNotFound());
+    writer.update("UPDATE app.song_entry SET visibility='HIDDEN' WHERE id=?", song(1));
+    mvc.perform(get(path).param("youtubeId", youtube(102))).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void allConnectedPublicVideosParticipateInDetectionWithoutDuplicatingHomepageSongs() {
+    seed(1);
+    seed(2);
+    connected(101, 1);
+    connected(102, 1);
+    connected(103, 1);
+    connected(104, 1);
+    writer.update("UPDATE app.video SET availability='PRIVATE' WHERE id=?", video(103));
+    writer.update("UPDATE app.video SET source_published_at=NULL WHERE id=?", video(104));
+    writer.update("UPDATE app.song_entry SET visibility='HIDDEN' WHERE id=?", song(2));
+    latest(1, 20_000, NOW.minusSeconds(3600));
+    for (int n : List.of(2, 101, 102, 103, 104)) latest(n, 99_900, NOW.minusSeconds(3600));
+    var observations = repo.published(NOW);
+    assertThat(observations)
+        .extracting(MilestoneRepository.Observation::videoId)
+        .containsExactlyInAnyOrder(video(1), video(101), video(102));
+    observations.forEach(repo::observe);
+    assertThat(events()).isZero(); // Activation establishes each video's baseline.
+    assertThat(repo.due(NOW))
+        .extracting(MilestoneRepository.Target::videoId)
+        .containsExactlyInAnyOrder(video(101), video(102));
+    observe(101, 100_001, NOW);
+    observe(101, 100_001, NOW); // Replay stays idempotent.
+    assertThat(events()).isEqualTo(1);
+    assertThat(service.feed().achievements())
+        .isEmpty(); // Homepage still represents each song once.
+    writer.update("UPDATE app.video SET availability='PRIVATE' WHERE id=?", video(102));
+    assertThat(repo.due(NOW)).isEmpty();
+    observe(102, 100_001, NOW);
+    assertThat(events()).isEqualTo(1);
   }
 
   @Test

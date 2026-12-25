@@ -81,7 +81,18 @@ public final class SongDtos {
           String videoVersion,
       @Schema(nullable = true, description = "3D 탭에서 재생할 공개 영상 ID입니다.") String threeDYoutubeId) {}
 
-  @Schema(requiredProperties = {"id", "youtubeId", "kind", "url", "embeddable"})
+  @Schema(
+      requiredProperties = {
+        "id",
+        "youtubeId",
+        "kind",
+        "url",
+        "embeddable",
+        "videoVersion",
+        "publishedAt",
+        "viewCount",
+        "viewsObservedAt"
+      })
   public record Video(
       UUID id,
       String youtubeId,
@@ -92,7 +103,14 @@ public final class SongDtos {
           String kind,
       String url,
       boolean embeddable,
-      String videoVersion) {}
+      String videoVersion,
+      @Schema(description = "이 영상의 공개일입니다. 대표 영상의 공개일과 다를 수 있습니다.") Instant publishedAt,
+      @Schema(
+              nullable = true,
+              description = "이 영상의 최신 실제 관측 조회수입니다. 미수집이면 null이며 다른 영상의 값으로 대체하지 않습니다.")
+          Long viewCount,
+      @Schema(nullable = true, description = "이 영상의 조회수를 실제로 확인한 시각입니다. 조회수와 함께 null이 될 수 있습니다.")
+          Instant viewsObservedAt) {}
 
   @Schema(requiredProperties = {"visibility", "recommendedQuery", "checkedAt"})
   public record SearchHelp(

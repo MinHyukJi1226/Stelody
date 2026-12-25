@@ -1,11 +1,13 @@
 package com.stelody.song.repository;
 
+import com.stelody.catalog.repository.PublicCatalogSql;
 import com.stelody.song.domain.SongCursor.Position;
 import com.stelody.song.domain.SongQuery;
 import com.stelody.song.domain.SongRecommendations.Candidate;
 import com.stelody.song.dto.SongDtos;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -227,16 +229,23 @@ public class SongRepository {
     return result;
   }
 
-  public List<SongDtos.Video> videos(UUID songId) {
+  public List<SongDtos.Video> videos(UUID songId, UUID publication, Instant now) {
     return jdbc.sql(
             """
-        SELECT id,youtube_id,video_kind,embeddable,source_title ~* %s AS is_three_d
-        FROM app.video WHERE song_id=:songId AND availability='PUBLIC'
-          AND COALESCE(published_at,source_published_at) IS NOT NULL
-        ORDER BY is_three_d, COALESCE(published_at,source_published_at) DESC,id
+        SELECT v.id,v.youtube_id,v.video_kind,v.embeddable,v.source_title ~* %s AS is_three_d,
+          COALESCE(v.published_at,v.source_published_at) AS published_at,p.view_count,p.observed_at
+        FROM app.video v
+        LEFT JOIN app.published_video_view p ON p.video_id=v.id AND p.publication_id=:publication
+          AND p.observed_at>=:oldest AND p.observed_at<=:now
+        WHERE v.song_id=:songId AND v.availability='PUBLIC'
+          AND COALESCE(v.published_at,v.source_published_at) IS NOT NULL
+        ORDER BY is_three_d, COALESCE(v.published_at,v.source_published_at) DESC,v.id
         """
                 .formatted(com.stelody.catalog.repository.PublicCatalogSql.THREE_D_TITLE))
         .param("songId", songId)
+        .param("publication", publication)
+        .param("oldest", Timestamp.from(now.minusSeconds(30L * 86400)))
+        .param("now", Timestamp.from(now))
         .query(
             (rs, n) ->
                 new SongDtos.Video(
@@ -245,8 +254,23 @@ public class SongRepository {
                     rs.getString("video_kind"),
                     "https://www.youtube.com/watch?v=" + rs.getString("youtube_id"),
                     rs.getBoolean("embeddable"),
-                    rs.getBoolean("is_three_d") ? "3D" : "STANDARD"))
+                    rs.getBoolean("is_three_d") ? "3D" : "STANDARD",
+                    instant(rs, "published_at"),
+                    rs.getObject("view_count", Long.class),
+                    instant(rs, "observed_at")))
         .list();
+  }
+
+  public record VideoIdentity(UUID id, String youtubeId) {}
+
+  public Optional<VideoIdentity> findVideo(UUID songId, String youtubeId) {
+    return jdbc.sql(
+            PublicCatalogSql.VIDEOS
+                + "SELECT id,youtube_id FROM public_videos WHERE song_id=:song AND youtube_id=:youtube")
+        .param("song", songId)
+        .param("youtube", youtubeId)
+        .query((r, n) -> new VideoIdentity(r.getObject(1, UUID.class), r.getString(2)))
+        .optional();
   }
 
   private Row map(ResultSet rs, int n) throws SQLException {

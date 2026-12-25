@@ -25,10 +25,15 @@ public class SongMilestoneService {
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public MilestoneDtos.History history(UUID id, int size, String cursor) {
+  public MilestoneDtos.History history(UUID id, int size, String cursor, String youtubeId) {
     if (size < 1 || size > 100) throw invalid();
+    if (youtubeId != null && !youtubeId.matches("[A-Za-z0-9_-]{11}")) throw invalid();
     var now = clock.instant();
     var song = songs.find(id, songs.publication()).orElseThrow(CatalogException::missing);
+    var video =
+        youtubeId == null
+            ? new SongRepository.VideoIdentity(song.videoId(), song.youtubeId())
+            : songs.findVideo(id, youtubeId).orElseThrow(CatalogException::missing);
     long before = Long.MAX_VALUE;
     if (cursor != null) {
       try {
@@ -38,9 +43,9 @@ public class SongMilestoneService {
                 .split("\\|", -1);
         if (parts.length != 4 || !parts[0].equals("1") || !UUID.fromString(parts[1]).equals(id))
           throw invalid();
-        if (!UUID.fromString(parts[2]).equals(song.videoId())) {
+        if (!UUID.fromString(parts[2]).equals(video.id())) {
           throw new CatalogException(
-              409, "MILESTONE_VIDEO_CHANGED", "대표 영상이 변경되었습니다. 처음부터 조회해 주세요");
+              409, "MILESTONE_VIDEO_CHANGED", "조회 영상이 변경되었습니다. 처음부터 조회해 주세요");
         }
         before = Long.parseLong(parts[3]);
         if (before < MilestonePolicy.STEP || before % MilestonePolicy.STEP != 0) throw invalid();
@@ -57,7 +62,7 @@ public class SongMilestoneService {
         WHERE video_id=:video AND detected_at>=:oldest AND detected_at<=:now AND target<:before
         ORDER BY target DESC LIMIT :limit
         """)
-            .param("video", song.videoId())
+            .param("video", video.id())
             .param("oldest", Timestamp.from(MilestonePolicy.historyCutoff(now)))
             .param("now", Timestamp.from(now))
             .param("before", before)
@@ -73,13 +78,13 @@ public class SongMilestoneService {
             ? Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(
-                    ("1|" + id + "|" + song.videoId() + "|" + items.getLast().target())
+                    ("1|" + id + "|" + video.id() + "|" + items.getLast().target())
                         .getBytes(StandardCharsets.UTF_8))
             : null;
     return new MilestoneDtos.History(
         id,
-        song.videoId(),
-        song.youtubeId(),
+        video.id(),
+        video.youtubeId(),
         MilestonePolicy.HISTORY_MONTHS,
         now,
         items,

@@ -69,7 +69,8 @@ public class SongService {
   private SongDtos.Detail detail(UUID id, String youtubeId) {
     var publication = songs.publication();
     var row = songs.find(id, publication).orElseThrow(CatalogException::missing);
-    var videos = songs.videos(id);
+    var now = clock.instant();
+    var videos = latest.videos(songs.videos(id, publication, now), now);
     var representative =
         videos.stream()
             .filter(v -> v.id().equals(row.videoId()))
@@ -82,7 +83,7 @@ public class SongService {
             .orElse(representative);
     var detail =
         new SongDtos.Detail(
-            latest.card(songs.cards(List.of(row)).getFirst(), row.videoId(), clock.instant()),
+            latest.card(songs.cards(List.of(row)).getFirst(), row.videoId(), now),
             representative,
             videos,
             selected,

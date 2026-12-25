@@ -480,11 +480,21 @@ GET /api/v1/members/{id}/songs?type=COVER&participation=MULTIPLE&sort=VIEWS
 
 조회수 정각 수집은 등록된 모든 영상을 YouTube 영상 ID로 조회하며 채널 연결·종류·수집 활성화 여부를 요구하지 않습니다. 채널 미연결 영상도 표본·일별 조회수·공개 집계에 포함하고 채널을 자동 연결하지 않습니다. 연결된 채널이 있으면 API 응답의 채널 일치 검사는 유지합니다. 수집 대상 스냅샷의 빈 채널 값은 미연결을 의미하며 저장 시 현재 연결과 다시 비교합니다. 신규 업로드 탐색 범위는 기존 활성 GROUP/MEMBER 채널로 유지합니다. 기존 기록이 없는 영상은 다음 실제 관측부터 기록하며 과거 조회수는 생성하지 않습니다.
 
+### 영상별 상세 정보
+
+`GET /api/v1/songs/{id}`와 `GET /api/v1/songs/by-youtube/{youtubeId}`의 `representativeVideo`, `selectedVideo`, `videos[]`는 각 영상의 `publishedAt`, `viewCount`, `viewsObservedAt`을 제공합니다. 공개일은 해당 영상의 관리자 확정 값, 없으면 수집한 공개일입니다. 조회수·확인 시각은 현재 정각 공개 집계와 추가 관측 중 더 나중의 실제 관측을 사용하고 조회수 감소도 반영합니다. 미래·30일 초과·이용 불가 추가 관측은 사용하지 않으며, 미수집 값은 두 필드 모두 `null`입니다. 다른 영상의 값을 대신 쓰거나 합산하지 않습니다.
+
+일반 영상과 3D 영상이 한 곡에 연결되어 있으면 `song`의 제목·원곡·참여자 등 공통 정보와 대표 영상 기준 값은 유지합니다. 화면에서 재생하는 영상의 공개일·조회수는 `selectedVideo`를 사용합니다. 주소로 지정한 영상의 재생이 불가능해 대표 영상으로 대체됐다면 `selectedVideo`의 ID와 값도 함께 대표 영상 기준이 됩니다. 원래 영상의 정보는 공개 조건을 만족하는 동안 `videos[]`에 남습니다.
+
+예: `GET /api/v1/songs/by-youtube/{3D영상ID}` → `selectedVideo`의 값을 표시하고, `GET /api/v1/songs/{song.id}/milestones?youtubeId={selectedVideo.youtubeId}&size=20`으로 같은 영상의 달성 이력을 조회합니다. 영상 전환 시 이전 영상의 커서는 버리고 첫 페이지부터 조회합니다. 상세·이력 조회 자체는 YouTube 수집을 실행하지 않습니다.
+
 ### 곡별 달성 이력
 
-`GET /api/v1/songs/{id}/milestones?size=20`은 공개 곡의 **현재 대표 영상**에 대해 달성 목표(`target`)·서버 확인 시각(`detectedAt`)을 반환합니다. 실제 달성 날짜가 아닙니다. 10만 회부터 10만 회 간격이며 목표 내림차순입니다. 첫 관측은 기준점만 만들고 이전 달성일·이미 삭제된 기록을 복원하지 않습니다. 새 관측에서 여러 단계를 넘으면 모두 기록합니다. 조회수 감소나 재수집에도 보관 중인 같은 영상·목표는 중복 기록하지 않습니다.
+`GET /api/v1/songs/{id}/milestones?size=20`은 공개 곡의 **현재 대표 영상**에 대해 달성 목표(`target`)·서버 확인 시각(`detectedAt`)을 반환합니다. `youtubeId`를 추가하면 해당 곡에 연결된 공개 영상의 이력을 별도로 조회합니다. 실제 달성 날짜가 아닙니다. 10만 회부터 10만 회 간격이며 목표 내림차순입니다. 첫 관측은 기준점만 만들고 이전 달성일·이미 삭제된 기록을 복원하지 않습니다. 새 관측에서 여러 단계를 넘으면 모두 기록합니다. 조회수 감소나 재수집에도 보관 중인 같은 영상·목표는 중복 기록하지 않습니다.
 
-응답은 `{songId, videoId, youtubeId, retentionMonths: 36, checkedAt, items: [{target, detectedAt}], hasNext, nextCursor}`입니다. `size` 기본 20·범위 1~100, 다음 페이지는 받은 `nextCursor`를 그대로 전달합니다. 다른 곡 커서·잘못된 size/커서는 400 `INVALID_MILESTONE_QUERY`, 대표 영상 변경 후 커서는 409 `MILESTONE_VIDEO_CHANGED`이므로 처음부터 조회합니다. 곡·대표 영상의 공개 조건은 일반 카탈로그와 같고 미등록·숨김 등은 404 `CATALOG_NOT_FOUND`입니다. 기록 없음은 200·빈 items·hasNext=false·nextCursor=null이며 DB 오류를 빈 결과로 바꾸지 않습니다. 익명 읽기 전용·no-store이며 조회 중 YouTube API 호출이나 수집을 실행하지 않습니다.
+응답은 `{songId, videoId, youtubeId, retentionMonths: 36, checkedAt, items: [{target, detectedAt}], hasNext, nextCursor}`입니다. `size` 기본 20·범위 1~100, 다음 페이지는 같은 `youtubeId`와 받은 `nextCursor`를 그대로 전달합니다. 다른 곡 커서·잘못된 size/커서·11자 YouTube ID 형식 오류는 400 `INVALID_MILESTONE_QUERY`, 대표 영상 변경 또는 선택한 영상이 다른 커서는 409 `MILESTONE_VIDEO_CHANGED`이므로 처음부터 조회합니다. `youtubeId`를 명시한 영상은 대표 영상이 변경돼도 해당 곡에 공개 연결되어 있으면 같은 커서로 계속 조회할 수 있습니다. 다른 곡에 속한 영상·비공개·미등록 영상과 일반 공개 카탈로그 조건에 맞지 않는 곡은 404 `CATALOG_NOT_FOUND`입니다. 기록 없음은 200·빈 items·hasNext=false·nextCursor=null이며 DB 오류를 빈 결과로 바꾸지 않습니다. 익명 읽기 전용·no-store이며 조회 중 YouTube API 호출이나 수집을 실행하지 않습니다.
+
+달성 감지와 기존 적응형 추가 수집은 공개 곡에 연결된 각 공개 영상에 대해 독립적으로 수행합니다. 추가 수집은 기존처럼 분당 최대 50개·기존 수집 잠금·실패 대기·호출 예산을 공유합니다. 처음 감지를 시작한 영상은 현재 관측을 기준점으로 잡으며 과거 달성 이력을 만들지 않습니다. 메인 임박·달성 소식, 곡 목록 정렬과 급상승은 계속 대표 영상 기준이므로 일반/3D 영상 때문에 한 곡이 중복 노출되지 않습니다.
 
 달성 이력만 UTC 달력 기준 36개월 보관하며, 조회 시에도 만료·미래 기록을 제외합니다. 원본 조회수 표본·관측 상태의 30일 보관과 메인 소식의 최근 24시간·최신 10곡 정책은 유지합니다. DB 스키마·권한 변경은 없고 기존 백업에서 이력은 계속 제외됩니다. 복원 후 과거 이력은 복구되지 않습니다. YouTube가 안내하는 36개월 보관은 별도 승인된 API 클라이언트에 적용되는 조건이므로 장기 보관 사용 사례에 대한 문의·승인 상태를 별도로 확인해야 합니다.
 

@@ -64,10 +64,25 @@ class OpenApiIntegrationTest {
             "MILESTONE_VIDEO_CHANGED",
             "404",
             "24시간");
+    assertThat(op.path("parameters").toString()).contains("youtubeId");
+    assertThat(op.path("description").asText()).contains("youtubeId를 생략", "다른 곡의 영상", "선택 변경");
     var schema = api.at("/components/schemas/com.stelody.milestone.MilestoneDtos.History");
     assertThat(schema.path("required").toString())
         .contains(
             "songId", "videoId", "youtubeId", "items", "nextCursor", "hasNext", "retentionMonths");
+  }
+
+  @Test
+  void connectedVideoContractExposesPerVideoValuesAndKeepsSongValuesRepresentative()
+      throws Exception {
+    var api = contract();
+    var video = api.at("/components/schemas/com.stelody.song.dto.SongDtos.Video");
+    assertThat(video.path("required").toString())
+        .contains("publishedAt", "viewCount", "viewsObservedAt");
+    assertThat(video.path("properties").path("viewCount").path("description").asText())
+        .contains("이 영상", "null", "다른 영상");
+    assertThat(api.at("/paths/~1api~1v1~1songs~1{id}/get/description").asText())
+        .contains("selectedVideo", "영상별", "대표 영상 기준");
   }
 
   @Test

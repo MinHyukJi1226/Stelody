@@ -28,4 +28,14 @@ public final class PublicCatalogSql {
       )
       """
           .formatted(THREE_D_TITLE);
+
+  // Each connected public video keeps its own observations and milestone history.
+  public static final String VIDEOS =
+      SONGS
+          + """
+      , public_videos AS (
+        SELECT v.* FROM public_songs s JOIN app.video v ON v.song_id=s.id
+        WHERE v.availability='PUBLIC' AND COALESCE(v.published_at,v.source_published_at) IS NOT NULL
+      )
+      """;
 }
