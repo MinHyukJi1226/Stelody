@@ -26,13 +26,9 @@ React와 TypeScript 기반의 웹 화면, Java와 Spring Boot 기반의 서버, 
 | 로컬 환경 | Docker Compose, Mailpit |
 | 백엔드 검증 | JUnit, MockMvc, Testcontainers, Spotless |
 
-## 저장소 구성
+## 저장소 안내
 
-- `backend/`: Spring Boot 애플리케이션, DB 마이그레이션, 백엔드 테스트
-- `infra/`: 로컬 PostgreSQL·Mailpit, 운영 실행 구성과 백업·복구 도구
-- `frontend/`: React 웹 애플리케이션, UI 컴포넌트, 프론트엔드 테스트
-- `AGENTS.md`: 개발 절차, 커밋 및 브랜치 규칙
+이 저장소는 분리 이전의 커밋, 이슈, PR, 릴리즈 기록을 보관합니다. 현재 개발 및 실행 안내는 아래 저장소에서 확인할 수 있습니다.
 
-실행·인증·API 연동·운영 안내는 [백엔드 README](backend/README.md)를 참고하세요.
-
-프론트 로컬 실행과 API 타입 생성·검증은 [프론트엔드 README](frontend/README.md)를 참고하세요.
+- [Stelody-Frontend](https://github.com/Stelody-Project/Stelody-Frontend) · React 웹 애플리케이션
+- [Stelody-Backend](https://github.com/Stelody-Project/Stelody-Backend) · Spring Boot 애플리케이션과 배포·DB·백업 도구

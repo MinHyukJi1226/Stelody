@@ -1,5 +1,0 @@
-# Render supplies the deployed commit as a build argument.
-# No Gradle, Maven downloads, or application compilation runs on Render.
-ARG RENDER_GIT_COMMIT=missing-commit
-ARG STELODY_IMAGE_REPOSITORY=ghcr.io/minhyukji1226/stelody-backend
-FROM ${STELODY_IMAGE_REPOSITORY}:${RENDER_GIT_COMMIT}
